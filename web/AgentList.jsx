@@ -181,7 +181,7 @@ export default function AgentList({ agents, selectedId, onSelect, onNew, onNext,
       <div className={`list${byProject ? ' by-project' : ''}`} ref={listRef}>
         {noMatches && <div className="search-empty">No matches</div>}
         {sections.map(({ key, g, label, items }) => {
-          if ((g === 'Archived' || g === 'Other agents' || searching) && !items.length) return null;
+          if ((g === 'Archived' || g === 'Other agents' || g === 'Pinned' || searching) && !items.length) return null;
           const collapsible = g === 'Older' || g === 'Other agents' || g === 'Archived' || g === 'Pinned';
           // A collapsed Other agents group must not hide a worker's question or news.
           const alerts = g === 'Other agents' ? items.filter((a) => a.needsInput).length : 0;
