@@ -19,7 +19,9 @@ test('watchParent ignores a missing or invalid pid', () => {
 test('watchParent calls onGone once the parent is dead', async () => {
   const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)']);
   let gone = 0;
-  const done = new Promise((r) => { watchParent({ DEKKI_PARENT_PID: String(c.pid) }, { every: 20, onGone: () => { gone++; r(); } }); });
+  let timer;
+  const done = new Promise((r) => { timer = watchParent({ DEKKI_PARENT_PID: String(c.pid) }, { every: 20, onGone: () => { gone++; r(); } }); });
+  timer.ref();   // watchParent unrefs (the server's listener keeps production alive); here nothing else would keep the loop running
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(gone, 0);
   c.kill('SIGKILL');
