@@ -154,6 +154,12 @@ The build is ad-hoc signed and gitignored. Move it to `/Applications` yourself. 
 
 The window uses a transparent title bar. That part has not been checked in a real window yet.
 
+## Releases
+
+A release is a tested snapshot of `main` (tests and build passed), published on the GitHub Releases page as a source install. To use one, check out its tag or download the source archive from the release, then run `npm install` and `npm start`.
+
+The owner cuts a release by hand: Actions > Release > Run workflow, or `gh workflow run release.yml -f version=v0.2.0`. Add `-f dry_run=true` to check everything without creating the tag.
+
 ## Safety and notes
 
 - **No authentication.** Anyone who can reach the port can read your transcripts and type into your agents. That is why it only listens on `127.0.0.1`. Do not put it behind a proxy or bind it to another interface.

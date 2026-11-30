@@ -1,0 +1,127 @@
+name: Release
+
+# Manual only. Publishes a GitHub Release (tag + generated notes) for a tested
+# commit. GitHub's automatic source archives are the download; nothing is built
+# or attached.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to create, for example v0.2.0"
+        required: true
+        type: string
+      ref:
+        description: "Branch, tag or commit SHA (full or short) to release"
+        required: false
+        default: main
+        type: string
+      dry_run:
+        description: "Run every check and print the plan, but create no tag or release"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  release:
+    # Same runner as ci.yml: the deck is tested on macOS.
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must look like vX.Y.Z (got '$VERSION')"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve ref to a commit
+        id: resolve
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$REF" || "$REF" == -* ]]; then
+            echo "::error::invalid ref '$REF'"
+            exit 1
+          fi
+          sha=""
+          for candidate in "refs/remotes/origin/$REF" "refs/tags/$REF" "$REF"; do
+            if sha=$(git rev-parse --verify --quiet "${candidate}^{commit}"); then
+              break
+            fi
+            sha=""
+          done
+          if [[ -z "$sha" ]]; then
+            echo "::error::cannot resolve '$REF' to a commit"
+            exit 1
+          fi
+          echo "Resolved '$REF' to $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Fail if the tag exists
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify --quiet "refs/tags/$VERSION" >/dev/null \
+            || [[ -n "$(git ls-remote --tags origin "refs/tags/$VERSION")" ]]; then
+            echo "::error::tag $VERSION already exists"
+            exit 1
+          fi
+
+      - name: Check out the commit
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: git checkout --detach "$SHA"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Sanity gate: same commands as ci.yml.
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+      - name: Preview
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$SHA" 2>/dev/null || true)
+          {
+            echo "## Release preview"
+            echo
+            echo "- Tag: \`$VERSION\`"
+            echo "- Commit: \`$SHA\`"
+            echo "- Dry run: $DRY_RUN"
+            if [[ -n "$prev" ]]; then
+              echo "- Commits since \`$prev\`:"
+              echo
+              git log --oneline --no-decorate "$prev..$SHA" | sed 's/^/  - /'
+            else
+              echo "- No previous release tag. Latest commits:"
+              echo
+              git log --oneline --no-decorate -n 30 "$SHA" | sed 's/^/  - /'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Create release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: gh release create "$VERSION" --target "$SHA" --title "$VERSION" --generate-notes
