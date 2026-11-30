@@ -12,15 +12,17 @@ const isEditable =(t) => {
   return !!(t.closest && t.closest('.xterm')); // the terminal's helper textarea is a TEXTAREA already; this covers its canvas too
 };
 
-/** Decide what a keydown may do. Returns 'plain' (a letter or ? shortcut), 'mod' (Cmd/Ctrl + key) or null (ignore).
+/** Decide what a keydown may do. Returns 'plain' (a letter or ? shortcut), 'mod' (Cmd/Ctrl + key), 'tab' (Cmd+Option / Ctrl+Alt + digit) or null (ignore).
  *  - plain: no Cmd/Ctrl/Alt (Shift allowed, for '?'), and the focus is not an input, textarea, select, contenteditable or the terminal.
- *  - mod: Cmd (Mac) or Ctrl (elsewhere), no Alt. Acts even while typing, except Ctrl in the terminal (shell keys like Ctrl+K). */
+ *  - mod: Cmd (Mac) or Ctrl (elsewhere), no Alt. Acts even while typing, except Ctrl in the terminal (shell keys like Ctrl+K).
+ *  - tab: Cmd+Option+1..4 (Mac) or Ctrl+Alt+1..4, no Shift. Option changes e.key on a Mac, so this one combo is matched on e.code (Digit1..Digit4).
+ *    Acts everywhere, the terminal included: no shell key uses it. */
 export function keyMode(e, { isMac = true } = {}) {
   if (!e || e.isComposing || e.defaultPrevented) return null;
   const t = e.target;
   const mod = isMac ? e.metaKey : e.ctrlKey;
   const other = isMac ? e.ctrlKey : e.metaKey;
-  if (e.altKey) return null;
+  if (e.altKey) return mod && !other && !e.shiftKey && /^Digit[1-4]$/.test(e.code || '') ? 'tab' : null;
   if (mod) {
     if (other) return null;
     if (!isMac && t && t.closest && t.closest('.xterm')) return null;
@@ -30,25 +32,15 @@ export function keyMode(e, { isMac = true } = {}) {
   return isEditable(t) ? null : 'plain';
 }
 
-/** Tab keys in keyboard order (q w e r). The Changes tab is only there when shown; then Skills moves up to e and r is free.
- *  Returns [[key, tab], ...] in tab-bar order. */
-export function tabKeys(showChanges) {
-  const tabs = showChanges ? ['session', 'history', 'changes', 'skills'] : ['session', 'history', 'skills'];
-  return tabs.map((t, i) => ['qwer'[i], t]);
+/** Tabs in tab-bar order. The Changes tab is only there when shown; then Skills is the 4th tab, otherwise the 3rd. */
+export function tabList(showChanges) {
+  return showChanges ? ['session', 'history', 'changes', 'skills'] : ['session', 'history', 'skills'];
 }
 
-/** The tab a plain letter selects, or null. */
-export function tabForKey(key, showChanges) {
-  const k = String(key || '').toLowerCase();
-  const hit = tabKeys(showChanges).find(([x]) => x === k);
-  return hit ? hit[1] : null;
-}
-
-/** Cmd/Ctrl+C opens "New agent" only when it could not mean Copy: no text selected and the focus is not an input,
- *  textarea, select, contenteditable or the terminal. Otherwise the event is left alone so native copy works. */
-export function newAgentOnCopyKey(e, selectedText = '') {
-  if (!e || String(selectedText || '').length) return false;
-  return !isEditable(e.target);
+/** The tab a Cmd+Option+digit (e.code 'Digit1'..'Digit4') selects, or null (no such tab, e.g. Digit4 without a Changes tab). */
+export function tabForCode(code, showChanges) {
+  const m = /^Digit([1-9])$/.exec(String(code || ''));
+  return m ? tabList(showChanges)[Number(m[1]) - 1] || null : null;
 }
 
 /** Which toolbar panel a Cmd/Ctrl+key toggles: B folder tree, Shift+S skill usage, Shift+P saved prompts; null for any other key. */

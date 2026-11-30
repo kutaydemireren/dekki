@@ -105,15 +105,15 @@ The home screen always has a small account button at the right end of the shortc
 
 ## Keyboard shortcuts
 
-Letter keys do nothing while a text field, a dialog or the terminal has focus. Press `?` in the app for the same list.
+`J`, `K`, `/` and `?` do nothing while a text field, a dialog or the terminal has focus. Press `?` in the app for the same list.
 
 | Keys | Action |
 |---|---|
 | `Cmd+K` (`Ctrl+K` elsewhere) or `/` | Open the command palette: jump to an agent or run an action |
 | `J` / `K` | Select the next / previous agent in the list |
-| `N` | Select the next agent that needs you |
-| `Cmd+C` (`Ctrl+C` elsewhere) | New agent. With text selected or a text field or the terminal focused it stays Copy |
-| `Q` `W` `E` `R` | Switch tab: Session, History, Changes, Skills (without a Changes tab: `Q` `W` `E`) |
+| `Cmd+J` (`Ctrl+J` elsewhere) | Select the next agent that needs you |
+| `Cmd+N` (`Ctrl+N` elsewhere) | New agent. Works in text fields and, on a Mac, with the terminal focused |
+| `Cmd+Option+1` to `Cmd+Option+4` (`Ctrl+Alt+1` to `4` elsewhere) | Switch tab: Session, History, Changes, Skills (without a Changes tab: 1 to 3) |
 | `Cmd+1` to `Cmd+9` | Select the 1st to 9th agent: those that need you first, then the pinned ones |
 | `Cmd+B` | Show / hide the folder tree |
 | `Cmd+Shift+S` | Show / hide skill usage |
@@ -121,7 +121,7 @@ Letter keys do nothing while a text field, a dialog or the terminal has focus. P
 | `?` | Show the shortcut sheet |
 | `Esc` | Close the top-most dialog or the palette |
 
-While the terminal has focus, `Ctrl` combinations stay with the terminal, so `Ctrl+K` does nothing there on other systems. `Cmd+K` works anywhere on a Mac.
+While the terminal has focus, `Ctrl` combinations stay with the terminal, so `Ctrl+K`, `Ctrl+N` and `Ctrl+J` do nothing there on other systems (`Ctrl+Alt+1` to `4` still work). `Cmd+K`, `Cmd+N` and `Cmd+J` work anywhere on a Mac. `Cmd+C` is plain Copy.
 
 ## Screenshots
 

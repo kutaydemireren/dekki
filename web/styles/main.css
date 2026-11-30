@@ -94,4 +94,3 @@
 
 /* Home: shown while the manager folder is not set up (web/Home.jsx) */
 .setup-callout { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: var(--s4) 0; padding: var(--s3) var(--s4); border: 1px solid var(--ln2); border-left: 3px solid var(--ac); background: var(--b2); border-radius: var(--r2); color: var(--f1); }
-.seg button .seg-k { margin-left: 6px; padding: 0 4px; font-size: 10px; border-bottom-width: 1px; opacity: 0.7; }
