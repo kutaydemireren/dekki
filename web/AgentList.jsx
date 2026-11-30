@@ -23,14 +23,14 @@ export function glyphState(a) {
 // Every badge the row could have, in priority order: needs-input > stalled > failed > no report > quiet > draft.
 // The row shows only the first one; all of them are listed in the tooltip. A needs-input row shows none: its glyph
 // and its question line already say it, but it still wins the priority (the others go to the tooltip).
-function badgesOf(a, draft) {
+function badgesOf(a, draft, kept) {
   const out = [];
   if (a.needsInput && !a.stalled) out.push({ text: 'needs input', cls: 'amber', tip: 'Waiting for your answer.', hidden: true });
   if (a.stalled) out.push({ text: 'stalled', cls: 'amber', tip: 'Its turn ended and every linked worker has finished. Nothing will wake it. Send it a message.' });
   if (a.state === 'failed' && !a.stalled) out.push({ text: 'failed', cls: 'red', tip: 'The agent failed.' });
   if (a.noReport) out.push({ text: 'no report', cls: 'red', tip: 'It ended (done or stopped) without a result: / needs input: / failed: line in its last message. It may have died silently.' });
   if (a.quiet) out.push({ text: 'quiet', cls: 'amber', tip: `Working, but no transcript activity for over ${a.quietMinutes} minutes (last ${age(a.lastActivityAt)} ago). It may be stuck.` });
-  if (draft) out.push({ text: 'draft', cls: 'dim', tip: 'Empty: it disappears if you leave it without sending a prompt.' });
+  if (draft) out.push({ text: 'draft', cls: 'dim', tip: kept ? 'Not sent yet. You typed in it, so it stays until you send it or delete it.' : 'Empty: it disappears if you leave it without sending a prompt.' });
   return out;
 }
 
@@ -66,8 +66,8 @@ function ManagerLine({ status, workers, open, onToggle }) {
   );
 }
 
-function Row({ agent, selected, onSelect, pinned, unread, draft, onContext, child, mgr, rootProject }) {
-  const badges = badgesOf(agent, draft);
+function Row({ agent, selected, onSelect, pinned, unread, draft, kept, onContext, child, mgr, rootProject }) {
+  const badges = badgesOf(agent, draft, kept);
   const shown = badges[0] && !badges[0].hidden ? badges[0] : null;
   const ask = askText(agent);
   const label = projectLabel(agent.label, rootProject);
@@ -101,7 +101,7 @@ function Row({ agent, selected, onSelect, pinned, unread, draft, onContext, chil
   );
 }
 
-export default function AgentList({ agents, selectedId, onSelect, onNew, onNext, onPalette, prefs = {}, unread = new Set(), drafts = new Set(), onContext, rootKey = 0 }) {
+export default function AgentList({ agents, selectedId, onSelect, onNew, onNext, onPalette, prefs = {}, unread = new Set(), drafts = new Set(), touched = new Set(), onContext, rootKey = 0 }) {
   const [, tick] = useState(0);
   const [rootProject, setRootProject] = useState(''); // projects-root folder name: its sessions are labelled 'Manager sessions'
   useEffect(() => { fetch('/api/config').then((r) => r.json()).then((b) => setRootProject(String(b.root || '').split('/').filter(Boolean).pop() || '')).catch(() => {}); }, [rootKey]);
@@ -212,6 +212,7 @@ export default function AgentList({ agents, selectedId, onSelect, onNew, onNext,
                   pinned: (prefs.pinned || []).includes(x.id),
                   unread: unread.has(x.id),
                   draft: drafts.has(x.id) && x.empty === true,
+                  kept: touched.has(x.id),
                   onContext,
                 });
                 return (

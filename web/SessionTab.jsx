@@ -7,10 +7,11 @@ import { toTerminalInput } from './prompt-text.js';
 import { TERM_FONT, TERM_FONT_SIZE, termThemeFor, remeasureWhenFontLoads } from './term-theme.js';
 import { currentResolved } from './theme.js';
 import { termLinkHandler } from './term-links.js';
+import { isPromptEdit } from './draft-touch.js';
 
 // xterm.js <-> WebSocket <-> node-pty running `claude attach <id>`. Closing the socket kills the pty;
 // the agent keeps running.
-export default function SessionTab({ agentId, active }) {
+export default function SessionTab({ agentId, active, onTouched }) {
   const host = useRef(null);
   const fitRef = useRef(null);
   const [status, setStatus] = useState('connecting');
@@ -19,6 +20,8 @@ export default function SessionTab({ agentId, active }) {
   const [hint, setHint] = useState(null); // visible reason when the terminal is not showing the session yet
   const retries = useRef(0);
   const wsRef = useRef(null);
+  const touchedRef = useRef(onTouched); // only set for a draft session: reports that the user typed into the prompt box
+  touchedRef.current = onTouched;
 
   useEffect(() => {
     const term = new Terminal({
@@ -83,7 +86,7 @@ export default function SessionTab({ agentId, active }) {
       setStatus((s) => (s.startsWith('detached') || s === 'error' ? s : 'disconnected'));
       if (!gotOutput && ev.code !== 1000) failed(`Connection closed before any output (code ${ev.code}).`);
     };
-    term.onData((data) => send({ type: 'input', data }));
+    term.onData((data) => { send({ type: 'input', data }); if (isPromptEdit(data)) touchedRef.current?.(agentId); });
     term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }));
 
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} });
@@ -120,7 +123,7 @@ export default function SessionTab({ agentId, active }) {
       }
     }
     const ws = wsRef.current;
-    if (paths.length && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', data: paths.join(' ') + ' ' }));
+    if (paths.length && ws?.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ type: 'input', data: paths.join(' ') + ' ' })); touchedRef.current?.(agentId); }
   }
 
   const down = status !== 'connected' && status !== 'connecting';
