@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useViewing } from './useViewing.js';
 import Sidebar from './Sidebar.jsx';
 import AgentList from './AgentList.jsx';
@@ -31,6 +31,7 @@ import useShortcuts from './useShortcuts.js';
 import { nextNeedingId, shortcutOrder } from './shortcuts.js';
 import { overlayCount } from './overlay-stack.js';
 import SetupWizard from './SetupWizard.jsx';
+import { pruneTouched, sentDrafts } from './draft-touch.js';
 
 const POLL_MS = 3000;
 const ACCOUNT_COLORS = ['var(--acct-1)', 'var(--acct-2)', 'var(--acct-3)', 'var(--acct-4)']; // per account position, so accounts are never confused
@@ -132,21 +133,43 @@ export default function App() {
     try { localStorage.setItem('dekki.drafts', JSON.stringify([...next])); } catch { /* ignore */ }
     return next;
   });
+  // Touched drafts: the user typed, pasted or dropped something into the prompt box (see draft-touch.js). Those are kept
+  // when you leave them; only untouched drafts are discarded.
+  const [touched, setTouched] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('dekki.draftTouched')) || []); } catch { return new Set(); } });
+  const saveTouched = (set) => { try { localStorage.setItem('dekki.draftTouched', JSON.stringify([...set])); } catch { /* ignore */ } };
+  const markTouched = useCallback((id) => setTouched((prev) => {
+    if (prev.has(id)) return prev;
+    const next = new Set(prev).add(id);
+    saveTouched(next);
+    return next;
+  }), []);
   const discardDraft = (id) => {
     updateDrafts((s) => s.delete(id));
     fetch(`/api/agents/${id}?draft=1`, { method: 'DELETE', keepalive: true }).finally(() => setReload((n) => n + 1));
   };
+  const isUntouchedDraft = (id) => drafts.has(id) && !touched.has(id);
   const prevSelected = useRef(selectedId);
   useEffect(() => {
     const prev = prevSelected.current;
     prevSelected.current = selectedId;
-    if (prev && prev !== selectedId && drafts.has(prev)) discardDraft(prev);
+    if (prev && prev !== selectedId && isUntouchedDraft(prev)) discardDraft(prev);
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const onHide = () => { if (selectedId && drafts.has(selectedId)) fetch(`/api/agents/${selectedId}?draft=1`, { method: 'DELETE', keepalive: true }); };
+    const onHide = () => { if (selectedId && isUntouchedDraft(selectedId)) fetch(`/api/agents/${selectedId}?draft=1`, { method: 'DELETE', keepalive: true }); };
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
-  }, [selectedId, drafts]);
+  }, [selectedId, drafts, touched]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once a prompt was sent (the agent is listed and not empty in two polls in a row, so a chat that is only busy
+  // starting up is not mistaken for one) it is a normal session: forget the draft and the touched flag.
+  const notEmptyBefore = useRef(new Set());
+  useEffect(() => {
+    const now = sentDrafts(drafts, agents);
+    const sent = now.filter((id) => notEmptyBefore.current.has(id));
+    notEmptyBefore.current = new Set(now);
+    if (sent.length) updateDrafts((s) => sent.forEach((id) => s.delete(id)));
+    const keep = pruneTouched(touched, new Set([...drafts].filter((id) => !sent.includes(id))));
+    if (keep.length !== touched.size) { const next = new Set(keep); saveTouched(next); setTouched(next); }
+  }, [agents]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const alive = (a) => a.status != null || a.state === 'working'; // has a live process
   async function stopAgent(a, confirmed = false) {
@@ -342,6 +365,7 @@ export default function App() {
           prefs={prefs}
           unread={unread}
           drafts={drafts}
+          touched={touched}
           onContext={(e, agent) => setMenu({ x: e.clientX, y: e.clientY, agent })}
         />
       </Sidebar>
@@ -353,7 +377,7 @@ export default function App() {
             <MainHeader agent={selected} tab={shownTab} onTab={setTab} changes={changeTotals} showChanges={showChanges} canStop={alive(selected)} onStop={() => stopAgent(selected)} onRename={setRenaming} />
             <div className="tab-body">
               <div style={{ display: shownTab === 'session' ? 'block' : 'none', position: 'absolute', inset: 0 }}>
-                <SessionTab key={selected.id} agentId={selected.id} active={shownTab === 'session'} />
+                <SessionTab key={selected.id} agentId={selected.id} active={shownTab === 'session'} onTouched={drafts.has(selected.id) ? markTouched : undefined} />
               </div>
               {tab === 'skills' && (
                 <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
