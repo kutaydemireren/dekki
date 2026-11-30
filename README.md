@@ -32,7 +32,7 @@ npm start
 
 Open http://127.0.0.1:4317. Set `PORT` to use another port.
 
-`npm start` builds the page into `dist/` the first time. After you change files under `web/`, run `npm run build` and reload the browser tab.
+On start, `npm start` runs `npm install` when dependencies changed and `npm run build` when `dist/` is missing or older than `web/`, so after pulling you only restart and reload the browser tab. If an update fails, it warns and starts with the older page. Set `DEKKI_AUTO_BUILD=0` to skip this.
 
 ### Try it without any agents
 
@@ -150,7 +150,7 @@ The app is a window with one web view on `http://127.0.0.1:4317`. If a deck is a
 - start at login (approve it in System Settings if macOS asks)
 - closing the window hides it, so the server and notifications keep running
 
-The build is ad-hoc signed and gitignored. Move it to `/Applications` yourself. The app runs the checkout's `server/` and `dist/`, so after pulling changes run `npm run build`, and rebuild the app only if `mac/` changed.
+The build is ad-hoc signed and gitignored. Move it to `/Applications` yourself. The app runs the checkout's `server/start.js`, which refreshes dependencies and the built page itself (the first start after a pull can take a minute or two; the window shows a starting message). After pulling, quit and reopen the app; rebuild it with `mac/build.sh` only if `mac/` changed. When the app attaches to a deck that is already running, nothing is refreshed: quit that deck first. A server the app started exits within a few seconds if the app is force-quit or crashes, so reopening starts a fresh one. Closing the window only hides it: the server keeps running and nothing is refreshed until you quit the app (Cmd+Q) and open it again.
 
 The window uses a transparent title bar. That part has not been checked in a real window yet.
 
@@ -180,6 +180,7 @@ Environment variables:
 | `DEKKI_PROMPTS` | Folder for saved prompts (default `~/.dekki/prompts`, created when you save the first prompt; point it at any folder, for example a notes vault) |
 | `DEKKI_NOTIFY=0` | No macOS notification banners |
 | `DEKKI_DEMO=1` | Demo mode |
+| `DEKKI_AUTO_BUILD=0` | Do not run `npm install` or `npm run build` at start when the checkout is stale |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and the safety rules for tests, and [scripts/README.md](scripts/README.md) for the helper scripts.
 

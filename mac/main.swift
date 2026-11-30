@@ -321,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = path
         env["PORT"] = String(port)
+        env["DEKKI_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)   // the server exits when this app is gone (force quit, crash)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: node)
         p.arguments = ["server/start.js"]
@@ -329,12 +330,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         p.standardOutput = log; p.standardError = log; p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch { return fail("Could not start node.", "\(error)") }
         server = p
-        for _ in 0..<120 {    // up to 60 s (first start may build dist/)
+        // start.js may run npm install and npm run build first (after a pull): allow up to 10 min, the window keeps showing "Starting Dekki…".
+        for i in 0..<1200 {
             if healthy() { load(); return }
             if !p.isRunning { return fail("Server exited (status \(p.terminationStatus)).", logTail()) }
+            if i == 20 { DispatchQueue.main.async { self.showMessage("Starting Dekki…", detail: "Updating after a pull (npm install, build). This can take a minute or two.\nLog: \(logURL.path)") } }
             Thread.sleep(forTimeInterval: 0.5)
         }
-        fail("Server did not answer within 60 s.", logTail())
+        fail("Server did not answer within 10 min.", logTail())
     }
 
     func load() { DispatchQueue.main.async { self.web.load(URLRequest(url: baseURL)) } }
