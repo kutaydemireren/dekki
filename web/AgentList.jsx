@@ -165,7 +165,7 @@ export default function AgentList({ agents, selectedId, onSelect, onNew, onNext,
           {!query && <kbd className="search-kbd">{MOD}K</kbd>}
           {query && <button className="search-clear" title="Clear search (Esc)" aria-label="Clear search" onClick={() => { setQuery(''); searchRef.current?.focus(); }}>×</button>}
         </div>
-        <button className="new-btn" title="New agent (C)" aria-label="New agent" onClick={onNew}><PlusIcon size={14} strokeWidth={2.2} /><span>New</span></button>
+        <button className="new-btn" title={`New agent (${MOD}C)`} aria-label="New agent" onClick={onNew}><PlusIcon size={14} strokeWidth={2.2} /><span>New</span></button>
       </div>
       {needs.length > 0 && (
         <button className="attn" title="Select the next agent that needs you (N)" onClick={onNext}>

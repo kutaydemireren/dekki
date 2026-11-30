@@ -112,7 +112,8 @@ Letter keys do nothing while a text field, a dialog or the terminal has focus. P
 | `Cmd+K` (`Ctrl+K` elsewhere) or `/` | Open the command palette: jump to an agent or run an action |
 | `J` / `K` | Select the next / previous agent in the list |
 | `N` | Select the next agent that needs you |
-| `C` | New agent |
+| `Cmd+C` (`Ctrl+C` elsewhere) | New agent. With text selected or a text field or the terminal focused it stays Copy |
+| `Q` `W` `E` `R` | Switch tab: Session, History, Changes, Skills (without a Changes tab: `Q` `W` `E`) |
 | `Cmd+1` to `Cmd+9` | Select the 1st to 9th agent: those that need you first, then the pinned ones |
 | `Cmd+B` | Show / hide the folder tree |
 | `Cmd+Shift+S` | Show / hide skill usage |

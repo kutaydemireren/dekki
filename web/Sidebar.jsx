@@ -42,7 +42,7 @@ export default function Sidebar({ multi, accounts, activeAccount, accountColor, 
         )}
         <button className="icon-btn ghost sb-collapse" title={collapsed ? 'Show the sidebar' : 'Hide the sidebar'} aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'} aria-pressed={collapsed} onClick={() => setC(!collapsed)}><CollapseIcon collapsed={collapsed} /></button>
       </header>
-      {collapsed && <button className="rail-new" title="New agent (C)" aria-label="New agent" onClick={onNew}><PlusIcon size={16} /></button>}
+      {collapsed && <button className="rail-new" title={`New agent (${MOD}C)`} aria-label="New agent" onClick={onNew}><PlusIcon size={16} /></button>}
       {error && !collapsed && <div className="error">{error}</div>}
       <div className="sb-body" hidden={collapsed}>{children}</div>
       <footer className="sb-foot" hidden={collapsed}>

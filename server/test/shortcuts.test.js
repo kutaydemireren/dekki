@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyMode, panelFor, stepId, nextNeedingId, shortcutOrder } from '../../web/shortcuts.js';
+import { keyMode, panelFor, stepId, nextNeedingId, shortcutOrder, tabKeys, tabForKey, newAgentOnCopyKey } from '../../web/shortcuts.js';
 
 const el = (tagName, extra = {}) => ({ tagName, ...extra });
 const ev = (key, o = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target: el('BODY'), ...o });
@@ -23,6 +23,26 @@ test('Cmd (Mac) / Ctrl (other) shortcuts act even while typing, but Ctrl stays w
   assert.equal(keyMode(ev('k', { ctrlKey: true, target: el('TEXTAREA', { closest: () => ({}) }) }), { isMac: false }), null);
   assert.equal(keyMode(ev('k', { metaKey: true }), { isMac: false }), null);
   assert.equal(keyMode(ev('k', { metaKey: true, altKey: true })), null);
+});
+test('tabKeys maps q w e r to the visible tabs in order', () => {
+  assert.deepEqual(tabKeys(true), [['q', 'session'], ['w', 'history'], ['e', 'changes'], ['r', 'skills']]);
+  assert.deepEqual(tabKeys(false), [['q', 'session'], ['w', 'history'], ['e', 'skills']]);
+});
+test('tabForKey: r does nothing without a Changes tab; other keys and case', () => {
+  assert.equal(tabForKey('e', true), 'changes');
+  assert.equal(tabForKey('e', false), 'skills');
+  assert.equal(tabForKey('r', true), 'skills');
+  assert.equal(tabForKey('r', false), null);
+  assert.equal(tabForKey('Q', false), 'session');
+  assert.equal(tabForKey('x', true), null);
+  assert.equal(tabForKey(undefined, true), null);
+});
+test('Cmd+C opens New agent only with no selection and no editable focus', () => {
+  assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true }), ''), true);
+  assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true }), 'some text'), false);
+  for (const t of [el('INPUT'), el('TEXTAREA'), el('SELECT'), el('DIV', { isContentEditable: true }), el('CANVAS', { closest: (s) => (s === '.xterm' ? {} : null) })]) {
+    assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true, target: t }), ''), false, t.tagName);
+  }
 });
 test('composing or already handled events are ignored', () => {
   assert.equal(keyMode({ ...ev('j'), isComposing: true }), null);
