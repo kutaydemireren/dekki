@@ -30,6 +30,27 @@ export function keyMode(e, { isMac = true } = {}) {
   return isEditable(t) ? null : 'plain';
 }
 
+/** Tab keys in keyboard order (q w e r). The Changes tab is only there when shown; then Skills moves up to e and r is free.
+ *  Returns [[key, tab], ...] in tab-bar order. */
+export function tabKeys(showChanges) {
+  const tabs = showChanges ? ['session', 'history', 'changes', 'skills'] : ['session', 'history', 'skills'];
+  return tabs.map((t, i) => ['qwer'[i], t]);
+}
+
+/** The tab a plain letter selects, or null. */
+export function tabForKey(key, showChanges) {
+  const k = String(key || '').toLowerCase();
+  const hit = tabKeys(showChanges).find(([x]) => x === k);
+  return hit ? hit[1] : null;
+}
+
+/** Cmd/Ctrl+C opens "New agent" only when it could not mean Copy: no text selected and the focus is not an input,
+ *  textarea, select, contenteditable or the terminal. Otherwise the event is left alone so native copy works. */
+export function newAgentOnCopyKey(e, selectedText = '') {
+  if (!e || String(selectedText || '').length) return false;
+  return !isEditable(e.target);
+}
+
 /** Which toolbar panel a Cmd/Ctrl+key toggles: B folder tree, Shift+S skill usage, Shift+P saved prompts; null for any other key. */
 export function panelFor(key, shiftKey) {
   const k = String(key || '').toLowerCase();

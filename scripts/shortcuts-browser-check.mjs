@@ -65,6 +65,33 @@ try {
   await press('p', true); await expect('false,false,true', 'Mod+Shift+P swaps to saved prompts');
   await press('p', true); await expect('false,false,false', 'Mod+Shift+P hides them');
   await press('s', false); await expect('false,false,false', 'Mod+S without Shift does nothing');
+  // New agent on Mod+C, tab keys q w e r
+  const plain = async (key) => {
+    const base = { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await sleep(300);
+  };
+  const dialog = () => ev(`!!document.querySelector('.dialog')`);
+  const escape = async () => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300); };
+  await plain('c'); ok(!(await dialog()), 'plain C no longer opens New agent');
+  await press('c'); ok(await dialog(), 'Mod+C opens New agent');
+  await escape(); ok(!(await dialog()), 'Esc closes it');
+  await ev(`window.getSelection().selectAllChildren(document.querySelector('.list'))`);
+  await press('c'); ok(!(await dialog()), 'Mod+C with text selected stays Copy');
+  await ev(`window.getSelection().removeAllRanges()`);
+  await ev(`document.querySelector('.list .row[data-id]')?.click()`);
+  await sleep(800);
+  const tabs = () => ev(`[...document.querySelectorAll('.main-head [role=tab]')].map((b) => b.textContent.replace(/[+-]\\d.*/, '')).join(',')`);
+  const on = () => ev(`document.querySelector('.main-head [role=tab].on')?.firstChild?.textContent`);
+  console.log('tabs:', await tabs());
+  const hasChanges = await ev(`!![...document.querySelectorAll('.main-head [role=tab]')].find((b) => b.firstChild?.textContent === 'Changes')`);
+  await plain('w'); ok((await on()) === 'History', `W selects History (${await on()})`);
+  await plain('q'); ok((await on()) === 'Session', 'Q selects Session');
+  await plain('e'); ok((await on()) === (hasChanges ? 'Changes' : 'Skills'), `E selects ${hasChanges ? 'Changes' : 'Skills'} (${await on()})`);
+  await plain('r'); ok((await on()) === 'Skills', `R ${hasChanges ? 'selects Skills' : 'does nothing (stays on Skills)'} (${await on()})`);
+  await plain('q');
+  await press('q'); ok((await on()) === 'Session', 'Mod+Q does not change tab');
   await ev(`(() => { const i = document.createElement('input'); i.id = 'tmp-input'; document.body.appendChild(i); i.focus(); })()`);
   await press('b'); await expect('true,false,false', 'Mod+B works with a text field focused');
   await ev(`document.getElementById('tmp-input').remove()`);

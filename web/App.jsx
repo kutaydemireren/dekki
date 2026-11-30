@@ -28,7 +28,7 @@ import ShortcutSheet from './ShortcutSheet.jsx';
 import ToastHost from './Toast.jsx';
 import useToast from './useToast.js';
 import useShortcuts from './useShortcuts.js';
-import { nextNeedingId, shortcutOrder } from './shortcuts.js';
+import { nextNeedingId, shortcutOrder, MOD } from './shortcuts.js';
 import { overlayCount } from './overlay-stack.js';
 import SetupWizard from './SetupWizard.jsx';
 
@@ -221,11 +221,13 @@ export default function App() {
     onPalette: togglePalette,
     onNext: goNext,
     onNew: () => setCreating(true),
+    showChanges: !!selected && hasChangesTab(selected, (nest(agents, prefs.archived).children.get(selected.id) || []).length),
+    onTab: setTab,
     onHelp: () => setHelp(true),
     onNumber: (n) => goTo(shortcutOrder(agents, prefs)[n - 1]),
   });
   const paletteActions = [
-    { id: 'new', label: 'New agent', keys: 'C', run: () => setCreating(true) },
+    { id: 'new', label: 'New agent', keys: `${MOD}C`, run: () => setCreating(true) },
     { id: 'setup', label: 'Set up', keywords: 'wizard manager folder docs preferences first time', run: () => setWizard('setup') },
     { id: 'check-setup', label: 'Check setup', keywords: 'health check wizard manager folder', run: () => setWizard('check') },
     { id: 'next', label: 'Next agent that needs you', keys: 'N', disabled: !nextNeedingId(agents, prefs, selectedId), run: goNext },
