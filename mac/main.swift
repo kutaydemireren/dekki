@@ -591,7 +591,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // Test seam, only active with DEKKI_APP_TEST=<dir>: polls <dir>/cmd (one line), writes <dir>/out.
     //   js <code>         run JS in the page (function body, use `return`), result to out
     //   snap <file.png>   snapshot of the web view (in-process, needs no screen-recording permission)
-    //   key <c|v|a|r|0|-> send Cmd+<key> through the main menu (the real key-equivalent path)
+    //   key <c|v|a|r|0|-> send Cmd+<key> through the main menu (the real key-equivalent path); `key opt+<k>` adds Option
+    //   send <n|j|1..4|...> [opt]  send Cmd+<key> (Cmd+Option with `opt`) through NSApp.sendEvent, the whole path: main menu, then the web view and the page
     //   win               window frame / title
     //   reopen            same as a Dock click (applicationShouldHandleReopen)
     //   menu <title>      perform a Window-menu item by title
@@ -628,9 +629,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 }
             } else if l.hasPrefix("key ") {
                 let k = String(l.dropFirst(4))
-                let ev = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: self.window.windowNumber,
-                                          context: nil, characters: k, charactersIgnoringModifiers: k, isARepeat: false, keyCode: 0)!
+                let opt = k.hasPrefix("opt+")
+                let key = opt ? String(k.dropFirst(4)) : k
+                let ev = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: opt ? [.command, .option] : .command, timestamp: 0, windowNumber: self.window.windowNumber,
+                                          context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
                 done("handled=\(NSApp.mainMenu!.performKeyEquivalent(with: ev))")
+            } else if l.hasPrefix("send ") {
+                let parts = String(l.dropFirst(5)).split(separator: " ").map(String.init)
+                let k = parts.first ?? ""
+                let opt = parts.dropFirst().contains("opt")
+                let codes: [String: UInt16] = ["1": 18, "2": 19, "3": 20, "4": 21, "n": 45, "j": 38, "c": 8]
+                var mods: NSEvent.ModifierFlags = .command
+                if opt { mods.insert(.option) }
+                guard let kc = codes[k] else { done("ERR unknown key"); return }
+                // With Option the produced character differs from the plain key (Option+1 types an inverted exclamation mark), as on a real keyboard.
+                let produced = (opt && k == "1") ? "\u{A1}" : k
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    let ev = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: self.window.windowNumber,
+                                              context: nil, characters: produced, charactersIgnoringModifiers: k, isARepeat: false, keyCode: kc)!
+                    NSApp.sendEvent(ev)
+                }
+                done("sent")
             } else if l == "reopen" {
                 done("handled=\(self.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))")
             } else if l.hasPrefix("menu ") {

@@ -250,10 +250,10 @@ export default function App() {
     onNumber: (n) => goTo(shortcutOrder(agents, prefs)[n - 1]),
   });
   const paletteActions = [
-    { id: 'new', label: 'New agent', keys: `${MOD}C`, run: () => setCreating(true) },
+    { id: 'new', label: 'New agent', keys: `${MOD}N`, run: () => setCreating(true) },
     { id: 'setup', label: 'Set up', keywords: 'wizard manager folder docs preferences first time', run: () => setWizard('setup') },
     { id: 'check-setup', label: 'Check setup', keywords: 'health check wizard manager folder', run: () => setWizard('check') },
-    { id: 'next', label: 'Next agent that needs you', keys: 'N', disabled: !nextNeedingId(agents, prefs, selectedId), run: goNext },
+    { id: 'next', label: 'Next agent that needs you', keys: `${MOD}J`, disabled: !nextNeedingId(agents, prefs, selectedId), run: goNext },
     { id: 'prompts', label: 'Saved prompts', run: () => { setShowPrompts(true); setShowSkills(false); } },
     { id: 'skills', label: 'Skill usage', run: () => { setShowSkills(true); setShowPrompts(false); } },
     { id: 'notify', label: `Notifications: turn ${notify ? 'off' : 'on'}`, keywords: 'toggle notifications bell', run: toggleNotify },

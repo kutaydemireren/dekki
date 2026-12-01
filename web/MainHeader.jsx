@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import StatusGlyph from './StatusGlyph.jsx';
-import { tabKeys } from './shortcuts.js';
+import { tabList } from './shortcuts.js';
 
 // Glyph state of one agent, same precedence as the list rows (AgentList.jsx dotClass).
 export function glyphState(a) {
@@ -42,9 +42,9 @@ export default function MainHeader({ agent, tab, onTab, canStop, onStop, onRenam
       {branch && <span className="chip mh-chip mono" title="Branch">{branch}</span>}
       <span className="spacer" />
       <div className="seg" role="tablist" aria-label="View">
-        {tabKeys(showChanges).map(([key, k]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={`${LABELS[k]} (${key.toUpperCase()})`} onClick={() => onTab(k)}>
-            {LABELS[k]}<kbd className="seg-k">{key.toUpperCase()}</kbd>
+        {tabList(showChanges).map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => onTab(k)}>
+            {LABELS[k]}
             {k === 'changes' && changes && (changes.add > 0 || changes.del > 0) && (
               <span className="seg-n" title={`${changes.files} changed ${changes.files === 1 ? 'file' : 'files'} vs the base branch`}>
                 <span className="p">+{changes.add}</span> <span className="m">-{changes.del}</span>

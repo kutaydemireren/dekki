@@ -65,7 +65,7 @@ try {
   await press('p', true); await expect('false,false,true', 'Mod+Shift+P swaps to saved prompts');
   await press('p', true); await expect('false,false,false', 'Mod+Shift+P hides them');
   await press('s', false); await expect('false,false,false', 'Mod+S without Shift does nothing');
-  // New agent on Mod+C, tab keys q w e r
+  // New agent on Mod+N, next-needing on Mod+J, tabs on Mod+Alt+1..4
   const plain = async (key) => {
     const base = { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
@@ -74,24 +74,39 @@ try {
   };
   const dialog = () => ev(`!!document.querySelector('.dialog')`);
   const escape = async () => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300); };
-  await plain('c'); ok(!(await dialog()), 'plain C no longer opens New agent');
-  await press('c'); ok(await dialog(), 'Mod+C opens New agent');
+  await plain('n'); ok(!(await dialog()), 'plain N does not open New agent');
+  await press('n'); ok(await dialog(), 'Mod+N opens New agent');
   await escape(); ok(!(await dialog()), 'Esc closes it');
-  await ev(`window.getSelection().selectAllChildren(document.querySelector('.list'))`);
-  await press('c'); ok(!(await dialog()), 'Mod+C with text selected stays Copy');
-  await ev(`window.getSelection().removeAllRanges()`);
+  await press('c'); ok(!(await dialog()), 'Mod+C does not open New agent');
   await ev(`document.querySelector('.list .row[data-id]')?.click()`);
   await sleep(800);
   const tabs = () => ev(`[...document.querySelectorAll('.main-head [role=tab]')].map((b) => b.textContent.replace(/[+-]\\d.*/, '')).join(',')`);
   const on = () => ev(`document.querySelector('.main-head [role=tab].on')?.firstChild?.textContent`);
   console.log('tabs:', await tabs());
   const hasChanges = await ev(`!![...document.querySelectorAll('.main-head [role=tab]')].find((b) => b.firstChild?.textContent === 'Changes')`);
-  await plain('w'); ok((await on()) === 'History', `W selects History (${await on()})`);
-  await plain('q'); ok((await on()) === 'Session', 'Q selects Session');
-  await plain('e'); ok((await on()) === (hasChanges ? 'Changes' : 'Skills'), `E selects ${hasChanges ? 'Changes' : 'Skills'} (${await on()})`);
-  await plain('r'); ok((await on()) === 'Skills', `R ${hasChanges ? 'selects Skills' : 'does nothing (stays on Skills)'} (${await on()})`);
-  await plain('q');
-  await press('q'); ok((await on()) === 'Session', 'Mod+Q does not change tab');
+  const digit = async (d, mods = MOD | 1) => {
+    const base = { modifiers: mods, key: String(d), code: `Digit${d}`, windowsVirtualKeyCode: 48 + d };
+    await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await sleep(300);
+  };
+  await digit(2); ok((await on()) === 'History', `Mod+Alt+2 selects History (${await on()})`);
+  await digit(1); ok((await on()) === 'Session', 'Mod+Alt+1 selects Session');
+  await digit(3); ok((await on()) === (hasChanges ? 'Changes' : 'Skills'), `Mod+Alt+3 selects ${hasChanges ? 'Changes' : 'Skills'} (${await on()})`);
+  await digit(4); ok((await on()) === 'Skills', `Mod+Alt+4 ${hasChanges ? 'selects Skills' : 'does nothing (stays on Skills)'} (${await on()})`);
+  await digit(1);
+  await digit(2, MOD); ok((await on()) === 'Session', 'Mod+2 without Alt does not change tab');
+  await plain('q'); await plain('w'); ok((await on()) === 'Session', 'plain q / w no longer change tab');
+  ok(await ev(`!document.querySelector('.main-head .seg-k')`), 'tabs show no key hint');
+  // A stand-in for the terminal (xterm's helper textarea inside .xterm): New agent, next agent and the tab keys must still act.
+  await ev(`(() => { const d = document.createElement('div'); d.className = 'xterm'; d.id = 'tmp-term'; const t = document.createElement('textarea'); d.appendChild(t); document.body.appendChild(d); t.focus(); })()`);
+  await press('n'); ok(await dialog(), 'Mod+N opens New agent with the terminal focused');
+  await escape();
+  await digit(2); ok((await on()) === 'History', 'Mod+Alt+2 switches tab with the terminal focused');
+  await digit(1);
+  const selBefore = await ev(`document.querySelector('.row.selected')?.dataset.id`);
+  await press('j'); ok((await ev(`document.querySelector('.row.selected')?.dataset.id`)) !== undefined, `Mod+J runs with the terminal focused (selected ${selBefore} -> ${await ev(`document.querySelector('.row.selected')?.dataset.id`)}; demo may have no agent needing you)`);
+  await ev(`document.getElementById('tmp-term').remove()`);
   await ev(`(() => { const i = document.createElement('input'); i.id = 'tmp-input'; document.body.appendChild(i); i.focus(); })()`);
   await press('b'); await expect('true,false,false', 'Mod+B works with a text field focused');
   await ev(`document.getElementById('tmp-input').remove()`);

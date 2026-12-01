@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyMode, panelFor, stepId, nextNeedingId, shortcutOrder, tabKeys, tabForKey, newAgentOnCopyKey } from '../../web/shortcuts.js';
+import { keyMode, panelFor, stepId, nextNeedingId, shortcutOrder, tabList, tabForCode } from '../../web/shortcuts.js';
 
 const el = (tagName, extra = {}) => ({ tagName, ...extra });
 const ev = (key, o = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target: el('BODY'), ...o });
@@ -24,25 +24,37 @@ test('Cmd (Mac) / Ctrl (other) shortcuts act even while typing, but Ctrl stays w
   assert.equal(keyMode(ev('k', { metaKey: true }), { isMac: false }), null);
   assert.equal(keyMode(ev('k', { metaKey: true, altKey: true })), null);
 });
-test('tabKeys maps q w e r to the visible tabs in order', () => {
-  assert.deepEqual(tabKeys(true), [['q', 'session'], ['w', 'history'], ['e', 'changes'], ['r', 'skills']]);
-  assert.deepEqual(tabKeys(false), [['q', 'session'], ['w', 'history'], ['e', 'skills']]);
+test('tabList: Changes only when shown', () => {
+  assert.deepEqual(tabList(true), ['session', 'history', 'changes', 'skills']);
+  assert.deepEqual(tabList(false), ['session', 'history', 'skills']);
 });
-test('tabForKey: r does nothing without a Changes tab; other keys and case', () => {
-  assert.equal(tabForKey('e', true), 'changes');
-  assert.equal(tabForKey('e', false), 'skills');
-  assert.equal(tabForKey('r', true), 'skills');
-  assert.equal(tabForKey('r', false), null);
-  assert.equal(tabForKey('Q', false), 'session');
-  assert.equal(tabForKey('x', true), null);
-  assert.equal(tabForKey(undefined, true), null);
+test('tabForCode: Digit1..4 in tab-bar order; Digit4 does nothing without a Changes tab; other codes ignored', () => {
+  assert.equal(tabForCode('Digit1', true), 'session');
+  assert.equal(tabForCode('Digit3', true), 'changes');
+  assert.equal(tabForCode('Digit3', false), 'skills');
+  assert.equal(tabForCode('Digit4', true), 'skills');
+  assert.equal(tabForCode('Digit4', false), null);
+  assert.equal(tabForCode('Digit9', true), null);
+  assert.equal(tabForCode('KeyQ', true), null);
+  assert.equal(tabForCode(undefined, true), null);
 });
-test('Cmd+C opens New agent only with no selection and no editable focus', () => {
-  assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true }), ''), true);
-  assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true }), 'some text'), false);
-  for (const t of [el('INPUT'), el('TEXTAREA'), el('SELECT'), el('DIV', { isContentEditable: true }), el('CANVAS', { closest: (s) => (s === '.xterm' ? {} : null) })]) {
-    assert.equal(newAgentOnCopyKey(ev('c', { metaKey: true, target: t }), ''), false, t.tagName);
+test('Cmd+Option+1..4 (Ctrl+Alt elsewhere) is the tab mode, matched on e.code, in inputs and the terminal too', () => {
+  const term = el('CANVAS', { closest: (s) => (s === '.xterm' ? {} : null) });
+  for (const t of [el('BODY'), el('INPUT'), term]) {
+    assert.equal(keyMode(ev('¡', { metaKey: true, altKey: true, code: 'Digit1', target: t })), 'tab', t.tagName); // Option changes e.key on a Mac
+    assert.equal(keyMode(ev('1', { ctrlKey: true, altKey: true, code: 'Digit2', target: t }), { isMac: false }), 'tab', t.tagName);
   }
+  assert.equal(keyMode(ev('1', { metaKey: true, altKey: true, code: 'Digit5' })), null);
+  assert.equal(keyMode(ev('1', { metaKey: true, altKey: true, shiftKey: true, code: 'Digit1' })), null);
+  assert.equal(keyMode(ev('1', { altKey: true, code: 'Digit1' })), null);
+  assert.equal(keyMode(ev('1', { metaKey: true, ctrlKey: true, altKey: true, code: 'Digit1' })), null);
+  assert.equal(keyMode(ev('k', { metaKey: true, altKey: true, code: 'KeyK' })), null);
+  assert.equal(keyMode(ev('1', { ctrlKey: true, altKey: true, code: 'Digit1' })), null); // Mac: Ctrl is not the modifier
+});
+test('Cmd+N and Cmd+J are mod keys, also in the terminal', () => {
+  const term = el('CANVAS', { closest: (s) => (s === '.xterm' ? {} : null) });
+  for (const k of ['n', 'j']) assert.equal(keyMode(ev(k, { metaKey: true, target: term })), 'mod', k);
+  assert.equal(keyMode(ev('n', { target: term })), null); // plain n is no longer a shortcut anywhere, and never in the terminal
 });
 test('composing or already handled events are ignored', () => {
   assert.equal(keyMode({ ...ev('j'), isComposing: true }), null);

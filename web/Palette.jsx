@@ -10,7 +10,7 @@ const ActionIcon = () => (
 );
 
 // Command palette: jump to any agent (workers included) or run an action. Matching of agents is search.js (name, project, id).
-// `actions`: [{id, label, keys?: '⌘C', keywords?, disabled?, run()}]. Enter runs the highlighted row and closes the palette.
+// `actions`: [{id, label, keys?: '⌘N', keywords?, disabled?, run()}]. Enter runs the highlighted row and closes the palette.
 export default function Palette({ agents, actions, onSelectAgent, onClose }) {
   useEscape(onClose);
   const [query, setQuery] = useState('');

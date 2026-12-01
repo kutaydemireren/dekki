@@ -316,10 +316,10 @@ try {
   need(await ev(`!!document.querySelector('.dialog.sheet')`), '? opens the shortcut sheet');
   await shot('34-shortcut-sheet');
   await press('Escape', 'Escape', 27);
-  await press('c', 'KeyC', 67);
-  need(await ev(`!document.querySelector('.dialog')`), 'plain C does not open New agent');
-  await press('c', 'KeyC', 67, 4); // Cmd+C (4 = Meta)
-  need(await ev(`!!document.querySelector('.dialog.top')`), 'Cmd+C opens New agent');
+  await press('n', 'KeyN', 78);
+  need(await ev(`!document.querySelector('.dialog')`), 'plain N does not open New agent');
+  await press('n', 'KeyN', 78, 4); // Cmd+N (4 = Meta)
+  need(await ev(`!!document.querySelector('.dialog.top')`), 'Cmd+N opens New agent');
   await sleep(300);
   await shot('35-dialog-new-agent');
   await press('Escape', 'Escape', 27);
