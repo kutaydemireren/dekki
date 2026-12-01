@@ -158,7 +158,15 @@ The window uses a transparent title bar. That part has not been checked in a rea
 
 A release is a tested snapshot of `main` (tests and build passed), published on the GitHub Releases page as a source install. To use one, check out its tag or download the source archive from the release, then run `npm install` and `npm start`.
 
-The owner cuts a release by hand: Actions > Release > Run workflow, or `gh workflow run release.yml -f version=v0.2.0`. Add `-f dry_run=true` to check everything without creating the tag.
+The owner cuts a release by hand. The tag is `v` plus the `version` in `package.json` at the commit being released, so there is no version to type when you run the workflow. It stops before creating anything if that version is not plain `x.y.z`, if `package-lock.json` holds a different version, or if the tag already exists.
+
+### Cutting a release
+
+1. Branch from `main` and run `npm version X.Y.Z --no-git-tag-version`. This changes `package.json` and `package-lock.json` and makes no commit or tag. Check that the diff is only the version lines: npm may also strip `libc` lines from the lockfile, and if it does, restore them.
+2. Open a pull request named "Bump version to X.Y.Z" and merge it.
+3. Go to Actions > Release > Run workflow, pick `main`, and tick `dry_run` first. The run prints the tag it would create, the commit and a preview of the notes. Run it again with `dry_run` unticked to create the tag and the release. From a terminal: `gh workflow run release.yml -f dry_run=true`, then the same without the flag.
+
+A first release needs no bump when `package.json` already holds the version you want.
 
 ## Safety and notes
 

@@ -32,6 +32,10 @@ Some tests fail if a shipped file (the template, the setup wizard files, `docs/A
 
 Browser checks live in `scripts/` (see `scripts/README.md`). They drive headless Edge or Chrome; set `DECK_TEST_BROWSER` to the browser executable if it is not at the default macOS Edge path. Run `npm run build` first.
 
+## Releases
+
+Releases are cut by the maintainer. The Release workflow takes its tag from the `version` in `package.json`; see "Cutting a release" in the README. A pull request should not change the version unless it is the release bump.
+
 ## Safety rules for tests and scripts
 
 People run the deck next to real background agents. Tests and scripts must never harm them:
