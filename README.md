@@ -23,7 +23,9 @@ Dekki runs on your machine and drives the `claude` CLI; it does not reimplement 
 
 ## Install
 
-Dekki is installed from source: a release is a tagged snapshot of this repo, not a downloadable app. These steps take you from the latest release to a running deck.
+Dekki is installed from source: a release is a tagged snapshot of this repo, not a downloadable app. Use it as a Mac app or in a browser; both run the same server from your checkout. These steps take you from the latest release to a running deck.
+
+### 1. Common steps
 
 1. **Check the requirements.**
 
@@ -33,7 +35,7 @@ Dekki is installed from source: a release is a tagged snapshot of this repo, not
    claude auth status # you are signed in
    ```
 
-   Only the optional Mac app also needs the Xcode command line tools: `xcode-select -p` prints a path when they are installed, and `xcode-select --install` installs them. Details under [Requirements](#requirements).
+   Only the Mac app also needs the Xcode command line tools: `xcode-select -p` prints a path when they are installed, and `xcode-select --install` installs them. Details under [Requirements](#requirements).
 
 2. **Get the code at the latest release.** Pick one way.
 
@@ -49,20 +51,33 @@ Dekki is installed from source: a release is a tagged snapshot of this repo, not
 
    Run every command below from that folder.
 
-3. **Install and start.**
+3. **Install dependencies.**
 
    ```
    npm install
-   npm start
    ```
 
-   The first start can take a minute: `npm start` installs dependencies when they changed and builds the page when `dist/` is missing or older than `web/`. It is ready when the terminal shows the address. Set `PORT` to use another port. Set `DEKKI_AUTO_BUILD=0` to skip the install and build step.
+### 2. Run it
 
-4. **Open http://127.0.0.1:4317** in a browser.
+Pick one. You can use both: they share the same server address, so the Mac app attaches to a running browser deck (see [The Mac app](#the-mac-app)).
 
-5. **First open.** The home screen offers a **Set up** button: it starts the wizard described in [Set up your manager](#set-up-your-manager). Before an agent can start in a project folder, trust that folder once: run `claude` in it, accept the trust prompt, then `/exit`. `claude --bg` refuses untrusted folders and Dekki shows that error as it is.
+**a) Mac app.** It is built from source on your Mac and runs the server from the folder you built it in, so do not delete or move that folder; if you do, rebuild the app from the new place.
 
-To stop the deck, press `Ctrl+C` in the terminal. Keep the terminal open while you use it.
+1. Build it: `mac/build.sh`. The result is `mac/build/Dekki.app` (ad-hoc signed, gitignored).
+2. Open it: `open "mac/build/Dekki.app"`.
+3. Optional: drag `Dekki.app` to `/Applications`. It still runs this folder's server, so the folder must stay.
+
+The first start can take a minute or two while dependencies and the page refresh; the window shows a starting message.
+
+**b) Browser.**
+
+1. Start it: `npm start`. The first start can take a minute: it installs dependencies when they changed and builds the page when `dist/` is missing or older than `web/`. It is ready when the terminal shows the address. Set `PORT` to use another port. Set `DEKKI_AUTO_BUILD=0` to skip the install and build step.
+2. Open http://127.0.0.1:4317.
+3. To stop the deck, press `Ctrl+C` in the terminal. Keep the terminal open while you use it.
+
+### 3. First open
+
+Either way, the home screen offers a **Set up** button: it starts the wizard described in [Set up your manager](#set-up-your-manager). Before an agent can start in a project folder, trust that folder once: run `claude` in it, accept the trust prompt, then `/exit`. `claude --bg` refuses untrusted folders and Dekki shows that error as it is.
 
 ### Try it without any agents
 
@@ -73,6 +88,21 @@ DEKKI_DEMO=1 PORT=4350 npm start
 ```
 
 Start, stop, delete and upload are switched off in demo mode. Add `DEKKI_DEMO_ACCOUNTS=2` to show two made-up accounts and the account switcher.
+
+## The Mac app
+
+A small native shell around the same page. The steps to build and open it are in [Install](#install).
+
+The app is a window with one web view on `http://127.0.0.1:4317`. If a deck is already running there it attaches to it and leaves it running when you quit. Otherwise it starts `node server/start.js` from the checkout and stops it on quit. It adds:
+
+- a Dock badge and a menu-bar item with the number of agents that need you
+- native notifications that open the agent when you click them
+- start at login (approve it in System Settings if macOS asks)
+- closing the window hides it, so the server and notifications keep running
+
+To refresh or restart, quit the app (Cmd+Q) and open it again: closing the window only hides it, and when the app attaches to a deck that is already running, nothing is refreshed, so quit that deck first. A server the app started exits within a few seconds if the app is force-quit or crashes, so reopening starts a fresh one.
+
+The window uses a transparent title bar. That part has not been checked in a real window yet.
 
 ## Set up your manager
 
@@ -131,7 +161,7 @@ The home screen always has a small account button at the right end of the shortc
 - Node 22.12 or newer.
 - The `claude` CLI on your `PATH`, signed in, with at least one workspace you have trusted by running `claude` in it once. `claude --bg` refuses untrusted workspaces and Dekki shows that error as it is.
 - Optional: the manager template uses a writing-checker skill called unslop when it is installed in your Claude config directory; nothing breaks without it.
-- macOS for the optional Mac app and for these features: notifications, the Choose folder button, Finder icons in the folder tree, and Show in Finder for saved prompts. I have only run Dekki on macOS. The server, the page and the terminal are plain Node and a browser and may work elsewhere, but that is untested.
+- macOS for the Mac app and for these features: notifications, the Choose folder button, Finder icons in the folder tree, and Show in Finder for saved prompts. I have only run Dekki on macOS. The server, the page and the terminal are plain Node and a browser and may work elsewhere, but that is untested.
 
 ## Keyboard shortcuts
 
@@ -163,26 +193,6 @@ While the terminal has focus, `Ctrl` combinations stay with the terminal, so `Ct
 | Home: counts and the agents waiting on you | |
 
 All agents, projects and transcripts in the screenshots come from demo mode and are made up.
-
-## Mac app (optional)
-
-A small native shell around the same page. It is built from source on your Mac, it needs Node and the `claude` CLI installed, and it runs the server from the folder you built it in. So do not delete or move that folder; if you do, rebuild the app from the new place.
-
-1. Finish the [Install](#install) steps up to `npm install`, from the same folder, with the Xcode command line tools installed.
-2. Build it: `mac/build.sh`. The result is `mac/build/Dekki.app` (ad-hoc signed, gitignored).
-3. Open it: `open "mac/build/Dekki.app"`.
-4. Optional: drag `Dekki.app` to `/Applications`. It still runs this folder's server, so the folder must stay.
-
-The app is a window with one web view on `http://127.0.0.1:4317`. If a deck is already running there it attaches to it and leaves it running when you quit. Otherwise it starts `node server/start.js` from the checkout and stops it on quit. It adds:
-
-- a Dock badge and a menu-bar item with the number of agents that need you
-- native notifications that open the agent when you click them
-- start at login (approve it in System Settings if macOS asks)
-- closing the window hides it, so the server and notifications keep running
-
-The first start after an install or an update can take a minute or two while dependencies and the page refresh; the window shows a starting message. To refresh or restart, quit the app (Cmd+Q) and open it again: closing the window only hides it, and when the app attaches to a deck that is already running, nothing is refreshed, so quit that deck first. A server the app started exits within a few seconds if the app is force-quit or crashes, so reopening starts a fresh one.
-
-The window uses a transparent title bar. That part has not been checked in a real window yet.
 
 ## Updating
 
