@@ -21,8 +21,8 @@ on:
 
 jobs:
   release:
-    # Same runner as ci.yml: the deck is tested on macOS.
-    runs-on: macos-latest
+    # Same runner as ci.yml: Linux, because nothing here needs macOS.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
