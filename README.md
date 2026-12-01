@@ -21,18 +21,48 @@ I built it around one way of working: I tell a manager what I want, and I step i
 
 Dekki runs on your machine and drives the `claude` CLI; it does not reimplement Claude Code. It is a single-user tool: it listens on `127.0.0.1` only and has no authentication (see [Safety and notes](#safety-and-notes)).
 
-## Quick start
+## Install
 
-You need Node 22.12 or newer and the `claude` CLI signed in (details under [Requirements](#requirements)).
+Dekki is installed from source: a release is a tagged snapshot of this repo, not a downloadable app. These steps take you from the latest release to a running deck.
 
-```
-npm install
-npm start
-```
+1. **Check the requirements.**
 
-Open http://127.0.0.1:4317. Set `PORT` to use another port.
+   ```
+   node -v            # v22.12 or newer
+   claude --version   # the Claude Code CLI is on your PATH
+   claude auth status # you are signed in
+   ```
 
-On start, `npm start` runs `npm install` when dependencies changed and `npm run build` when `dist/` is missing or older than `web/`, so after pulling you only restart and reload the browser tab. If an update fails, it warns and starts with the older page. Set `DEKKI_AUTO_BUILD=0` to skip this.
+   Only the optional Mac app also needs the Xcode command line tools: `xcode-select -p` prints a path when they are installed, and `xcode-select --install` installs them. Details under [Requirements](#requirements).
+
+2. **Get the code at the latest release.** Pick one way.
+
+   - With git. Find the newest tag on the [Releases page](https://github.com/kutaydemireren/dekki/releases/latest), or with `gh release list` (the one marked Latest). Then:
+
+     ```
+     git clone https://github.com/kutaydemireren/dekki.git
+     cd dekki
+     git checkout v0.1.0    # use the latest tag; git tag --sort=-v:refname lists them newest first
+     ```
+
+   - Or without git: download the source archive (zip or tar.gz) from the release, unpack it, and open a terminal inside the unpacked folder (the one that holds `package.json`).
+
+   Run every command below from that folder.
+
+3. **Install and start.**
+
+   ```
+   npm install
+   npm start
+   ```
+
+   The first start can take a minute: `npm start` installs dependencies when they changed and builds the page when `dist/` is missing or older than `web/`. It is ready when the terminal shows the address. Set `PORT` to use another port. Set `DEKKI_AUTO_BUILD=0` to skip the install and build step.
+
+4. **Open http://127.0.0.1:4317** in a browser.
+
+5. **First open.** The home screen offers a **Set up** button: it starts the wizard described in [Set up your manager](#set-up-your-manager). Before an agent can start in a project folder, trust that folder once: run `claude` in it, accept the trust prompt, then `/exit`. `claude --bg` refuses untrusted folders and Dekki shows that error as it is.
+
+To stop the deck, press `Ctrl+C` in the terminal. Keep the terminal open while you use it.
 
 ### Try it without any agents
 
@@ -136,27 +166,46 @@ All agents, projects and transcripts in the screenshots come from demo mode and 
 
 ## Mac app (optional)
 
-A small native shell around the same page. Build it from the repo (needs the Xcode command line tools):
+A small native shell around the same page. It is built from source on your Mac, it needs Node and the `claude` CLI installed, and it runs the server from the folder you built it in. So do not delete or move that folder; if you do, rebuild the app from the new place.
 
-```
-mac/build.sh
-open "mac/build/Dekki.app"
-```
+1. Finish the [Install](#install) steps up to `npm install`, from the same folder, with the Xcode command line tools installed.
+2. Build it: `mac/build.sh`. The result is `mac/build/Dekki.app` (ad-hoc signed, gitignored).
+3. Open it: `open "mac/build/Dekki.app"`.
+4. Optional: drag `Dekki.app` to `/Applications`. It still runs this folder's server, so the folder must stay.
 
-The app is a window with one web view on `http://127.0.0.1:4317`. If a deck is already running there it attaches to it and leaves it running when you quit. Otherwise it starts `node server/start.js` from this checkout and stops it on quit. It adds:
+The app is a window with one web view on `http://127.0.0.1:4317`. If a deck is already running there it attaches to it and leaves it running when you quit. Otherwise it starts `node server/start.js` from the checkout and stops it on quit. It adds:
 
 - a Dock badge and a menu-bar item with the number of agents that need you
 - native notifications that open the agent when you click them
 - start at login (approve it in System Settings if macOS asks)
 - closing the window hides it, so the server and notifications keep running
 
-The build is ad-hoc signed and gitignored. Move it to `/Applications` yourself. The app runs the checkout's `server/start.js`, which refreshes dependencies and the built page itself (the first start after a pull can take a minute or two; the window shows a starting message). After pulling, quit and reopen the app; rebuild it with `mac/build.sh` only if `mac/` changed. When the app attaches to a deck that is already running, nothing is refreshed: quit that deck first. A server the app started exits within a few seconds if the app is force-quit or crashes, so reopening starts a fresh one. Closing the window only hides it: the server keeps running and nothing is refreshed until you quit the app (Cmd+Q) and open it again.
+The first start after an install or an update can take a minute or two while dependencies and the page refresh; the window shows a starting message. To refresh or restart, quit the app (Cmd+Q) and open it again: closing the window only hides it, and when the app attaches to a deck that is already running, nothing is refreshed, so quit that deck first. A server the app started exits within a few seconds if the app is force-quit or crashes, so reopening starts a fresh one.
 
 The window uses a transparent title bar. That part has not been checked in a real window yet.
 
+## Updating
+
+To move to a newer release, from your checkout:
+
+```
+git fetch --tags
+git checkout v0.1.0    # the new tag
+```
+
+Then restart the browser deck (`Ctrl+C`, `npm start`) and reload the tab. For the Mac app, quit it (Cmd+Q) and open it again; rebuild it with `mac/build.sh` only if `mac/` changed. If you installed from a source archive, download the new archive instead and repeat the install in the new folder (rebuild the Mac app there too).
+
+## If something goes wrong
+
+- **Port 4317 is in use** (`EADDRINUSE`): another deck, or another program, holds it. Quit that one, or start on another port: `PORT=4318 npm start`.
+- **`claude` is not signed in:** `claude auth status` shows it. Sign in with `claude auth login`, then retry.
+- **"Workspace not trusted":** run `claude` in that folder once, accept the trust prompt, then try again. Dekki never bypasses this.
+- **Node is too old:** `package.json` requires Node 22.12 or newer. Check `node -v` and upgrade.
+- **`posix_spawnp failed` in the Session tab:** node-pty's helper is not executable. Run `chmod +x node_modules/node-pty/prebuilds/*/spawn-helper` in the checkout (the install normally does this).
+
 ## Releases
 
-A release is a tested snapshot of `main` (tests and build passed), published on the GitHub Releases page as a source install. To use one, check out its tag or download the source archive from the release, then run `npm install` and `npm start`.
+A release is a tested snapshot of `main` (tests and build passed), published on the GitHub Releases page as source only. To use one, follow [Install](#install) and [Updating](#updating).
 
 The owner cuts a release by hand. The workflow releases the commit the run started on, which is the branch or tag you pick in "Use workflow from" (`main` for a normal release). The tag is `v` plus the `version` in `package.json` at that commit, so there is nothing to type when you run it. The run prints the branch or tag and the commit, and warns if it did not start from `main`. It stops before creating anything if that version is not plain `x.y.z`, if `package-lock.json` holds a different version, or if the tag already exists.
 
