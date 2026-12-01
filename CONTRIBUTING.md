@@ -34,7 +34,7 @@ Browser checks live in `scripts/` (see `scripts/README.md`). They drive headless
 
 ## Releases
 
-Releases are cut by the maintainer. The Release workflow takes its tag from the `version` in `package.json`; see "Cutting a release" in the README. A pull request should not change the version unless it is the release bump.
+Releases are cut by the maintainer. The Release workflow releases the branch or tag picked in "Use workflow from" and takes its tag from the `version` in `package.json`; see "Cutting a release" in the README. A pull request should not change the version unless it is the release bump.
 
 ## Safety rules for tests and scripts
 

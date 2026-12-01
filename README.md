@@ -158,15 +158,15 @@ The window uses a transparent title bar. That part has not been checked in a rea
 
 A release is a tested snapshot of `main` (tests and build passed), published on the GitHub Releases page as a source install. To use one, check out its tag or download the source archive from the release, then run `npm install` and `npm start`.
 
-The owner cuts a release by hand. The tag is `v` plus the `version` in `package.json` at the commit being released, so there is no version to type when you run the workflow. It stops before creating anything if that version is not plain `x.y.z`, if `package-lock.json` holds a different version, or if the tag already exists.
+The owner cuts a release by hand. The workflow releases the commit the run started on, which is the branch or tag you pick in "Use workflow from" (`main` for a normal release). The tag is `v` plus the `version` in `package.json` at that commit, so there is nothing to type when you run it. The run prints the branch or tag and the commit, and warns if it did not start from `main`. It stops before creating anything if that version is not plain `x.y.z`, if `package-lock.json` holds a different version, or if the tag already exists.
 
 ### Cutting a release
 
 1. Branch from `main` and run `npm version X.Y.Z --no-git-tag-version`. This changes `package.json` and `package-lock.json` and makes no commit or tag. Check that the diff is only the version lines: npm may also strip `libc` lines from the lockfile, and if it does, restore them.
 2. Open a pull request named "Bump version to X.Y.Z" and merge it.
-3. Go to Actions > Release > Run workflow, pick `main`, and tick `dry_run` first. The run prints the tag it would create, the commit and a preview of the notes. Run it again with `dry_run` unticked to create the tag and the release. From a terminal: `gh workflow run release.yml -f dry_run=true`, then the same without the flag.
+3. Go to Actions > Release > Run workflow, pick `main` in "Use workflow from", and tick `dry_run` first. The run prints the tag it would create, the commit and a preview of the notes. Run it again with `dry_run` unticked to create the tag and the release. From a terminal: `gh workflow run release.yml --ref main -f dry_run=true`, then the same without `-f dry_run=true`.
 
-A first release needs no bump when `package.json` already holds the version you want.
+A first release needs no bump when `package.json` already holds the version you want. To release an older commit, create a branch or tag at that commit and pick it in "Use workflow from".
 
 ## Safety and notes
 

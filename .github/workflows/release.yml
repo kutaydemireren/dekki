@@ -1,18 +1,15 @@
 name: Release
 
 # Manual only. Publishes a GitHub Release (tag + generated notes) for a tested
-# commit. The tag is "v" + the version in package.json at that commit, so bump
-# the version first (see "Cutting a release" in the README). GitHub's automatic
-# source archives are the download; nothing is built or attached.
+# commit. The commit is the one the run started on: pick the branch or tag in
+# "Use workflow from" (main for a normal release). The tag is "v" + the version
+# in package.json at that commit, so bump the version first (see "Cutting a
+# release" in the README). GitHub's automatic source archives are the download;
+# nothing is built or attached.
 
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: "Branch, tag or commit SHA (full or short) to release"
-        required: false
-        default: main
-        type: string
       dry_run:
         description: "Run every check and print the plan, but create no tag or release"
         required: false
@@ -31,37 +28,33 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Resolve ref to a commit
-        id: resolve
+      - name: Show what is released
         env:
-          REF: ${{ inputs.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ -z "$REF" || "$REF" == -* ]]; then
-            echo "::error::invalid ref '$REF'"
-            exit 1
+          {
+            echo "## Release source"
+            echo
+            echo "- Branch or tag: \`$REF_NAME\`"
+            echo "- Commit: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Releasing '$REF_NAME' at commit $SHA"
+          if [[ "$REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+            msg="this run started from '$REF_NAME', not '$DEFAULT_BRANCH'. Check that this is the commit you mean to release."
+            echo "::warning::$msg"
+            echo "- **Warning:** $msg" >> "$GITHUB_STEP_SUMMARY"
           fi
-          sha=""
-          for candidate in "refs/remotes/origin/$REF" "refs/tags/$REF" "$REF"; do
-            if sha=$(git rev-parse --verify --quiet "${candidate}^{commit}"); then
-              break
-            fi
-            sha=""
-          done
-          if [[ -z "$sha" ]]; then
-            echo "::error::cannot resolve '$REF' to a commit"
-            exit 1
-          fi
-          echo "Resolved '$REF' to $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Read version and run release checks
         id: version
         env:
-          SHA: ${{ steps.resolve.outputs.sha }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Read both files from the resolved commit, not from the working tree.
+          # Read both files from the commit this run started on, not from the working tree.
           pkg=$(git show "$SHA:package.json")
           lock=$(git show "$SHA:package-lock.json")
           version=$(printf '%s' "$pkg" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s).version??"")))')
@@ -84,11 +77,6 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Check out the commit
-        env:
-          SHA: ${{ steps.resolve.outputs.sha }}
-        run: git checkout --detach "$SHA"
-
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -102,7 +90,8 @@ jobs:
       - name: Preview
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          SHA: ${{ steps.resolve.outputs.sha }}
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -111,6 +100,7 @@ jobs:
             echo "## Release preview"
             echo
             echo "- Tag it would create: \`$TAG\`"
+            echo "- Branch or tag: \`$REF_NAME\`"
             echo "- Commit: \`$SHA\`"
             echo "- Checks passed: package.json version is x.y.z, package-lock.json version matches, tag is free (local and remote)"
             echo "- Dry run: $DRY_RUN"
@@ -130,5 +120,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-          SHA: ${{ steps.resolve.outputs.sha }}
+          SHA: ${{ github.sha }}
         run: gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
