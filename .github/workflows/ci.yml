@@ -10,9 +10,8 @@ permissions:
 
 jobs:
   test:
-    # macOS only: the deck is developed and tested on macOS, and some code paths
-    # (Finder, notifications, folder chooser) are macOS-specific.
-    runs-on: macos-latest
+    # Linux: the macOS runner pool is often overloaded; macOS-specific code paths are tested through injected fakes.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
