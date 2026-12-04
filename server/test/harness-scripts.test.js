@@ -102,7 +102,11 @@ test('docs templates: the five docs plus the index, placeholders only {{project}
     assert.ok(text.length < 4000 || f === 'README.md', `${f} stays a short starter`);
   }
   const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
-  for (const needle of ['20 KB', '25 KB', 'newest 5 entries', 'archive/DECISIONS-archive.md', 'Status', 'same session', 'A fact lives in one place']) assert.ok(readme.includes(needle), needle);
+  for (const needle of ['20 KB', '12 KB', 'Compress by size, not age', 'at most about 5 lines', 'No check receipts', 'two standing lists', 'No dated snapshot', 'archive/DECISIONS-archive.md', 'Status', 'same session', 'A fact lives in one place']) assert.ok(readme.toLowerCase().includes(needle.toLowerCase()), needle);
+  assert.ok(!readme.includes('25 KB') && !readme.includes('newest 5 entries'), 'old LOG cap and rule are gone');
+  const log = fs.readFileSync(path.join(dir, 'LOG.md'), 'utf8');
+  for (const needle of ['about 12 KB', 'about 5 lines', 'No check receipts', 'Test and sandbox gotchas', 'Never verified live', 'Keep no dated copies']) assert.ok(log.includes(needle), `LOG.md: ${needle}`);
+  assert.ok(!log.includes('25 KB'), 'LOG.md: old cap is gone');
 });
 
 // ---- scripts in a temp root ----------------------------------------------------------------------------------
@@ -477,7 +481,7 @@ test('classify-change: docs only -> tier 0, no visual', () => {
 
 test('classify-change: empty diff -> tier 0', () => {
   const { c, dir } = makeRepo({ 'src/app.js': lines(5) });
-  assert.match(classify(c, dir).stdout, /^TIER=0 UI=no VISUAL=no\n- empty diff/);
+  assert.match(classify(c, dir).stdout, /^TIER=0 UI=no VISUAL=no\nSCOPE=ok\n- empty diff/);
 });
 
 test('classify-change: mostly removal -> tier 1, with the project\'s commands', () => {
@@ -509,7 +513,7 @@ test('classify-change: real logic -> tier 2 with scoped tests; new code file cou
 test('classify-change: test files only -> tier 2', () => {
   const { c, dir } = makeRepo({ 'src/app.js': lines(5), 'test/app.test.js': 'x\n' });
   write(dir, 'test/app.test.js', 'x\n' + lines(6));
-  assert.match(classify(c, dir).stdout, /^TIER=2 UI=no VISUAL=no\n- test files only/);
+  assert.match(classify(c, dir).stdout, /^TIER=2 UI=no VISUAL=no\nSCOPE=ok\n- test files only/);
 });
 
 test('classify-change: sensitive paths -> tier 3 (built-in manifests, CI, auth-like names, and the project\'s own regex)', () => {
@@ -787,9 +791,61 @@ test('delegate.sh: a trust failure prints only the trust line, even when the bri
   assert.match(run(c, 'delegate.sh', ['proj', 'no docs line']).stderr, /does not say "docs read: yes"/);
 });
 
-test('playbook and SKILL.md: after the extra tier checks pass, the LOG entry is amended with the checks that ran', () => {
+test('playbook, SKILL.md and contract: SCOPE is read at review, the LOG carries no check receipts, replies have a firm limit', () => {
   for (const [name, text] of [['CLAUDE.md', PLAYBOOK], ['SKILL.md', SKILL]]) {
-    assert.match(text, /amend[^.]*dated `LOG\.md` entry[^.]*checks that actually ran/, name);
-    assert.match(text, /if (the worker|it) has exited/, name);
+    assert.match(text, /`SCOPE=` line/, name);
+    assert.match(text, /SCOPE=review/, name);
+    assert.doesNotMatch(text, /amend[^.]*LOG\.md/, `${name}: no LOG amend with checks`);
   }
+  assert.match(PLAYBOOK, /Firm limit: under about 150 words[^\n]*at most one line offering the rest/);
+  assert.match(PLAYBOOK, /More than about four: cut the least decision-relevant ones, or move them to a closing "Details" part/);
+  assert.match(PLAYBOOK, /Not run, New patterns\/files, Where/);
+});
+
+test('classify-change: SCOPE=ok for a small edit, SCOPE=review for a new file, a new declaration, or many files; the tier is unchanged', () => {
+  const { c, dir } = makeRepo({ 'src/app.js': lines(10) });
+  write(dir, 'src/app.js', lines(10) + '  const extra = 1;\n');
+  assert.match(classify(c, dir).stdout, /^TIER=\d UI=no VISUAL=no\nSCOPE=ok\n/);
+
+  git(dir, 'checkout', '-q', '--', '.');
+  write(dir, 'src/helper.js', 'export const a = 1;\n');
+  let r = classify(c, dir);
+  assert.match(r.stdout, /^TIER=2 UI=no VISUAL=no\nSCOPE=review\nscope: new non-test file\(s\): src\/helper\.js\n/);
+  assert.match(r.stdout, /scope: is there an existing pattern that already does this/);
+
+  // a new top-level declaration in an existing file; a moved one (removed elsewhere) does not count
+  git(dir, 'checkout', '-q', '--', '.'); fs.rmSync(path.join(dir, 'src', 'helper.js'));
+  write(dir, 'src/app.js', lines(10) + 'export function brandNew(x) {\n  return x;\n}\n');
+  r = classify(c, dir);
+  assert.match(r.stdout, /^TIER=2 UI=no VISUAL=no\nSCOPE=review\nscope: new top-level declaration\(s\), not moved: function brandNew \(src\/app\.js\)\n/);
+
+  const moved = makeRepo({ 'src/a.js': 'function keep(x) {\n  return x;\n}\n' + lines(10), 'src/b.js': lines(3) });
+  write(moved.dir, 'src/a.js', lines(10));
+  write(moved.dir, 'src/b.js', lines(3) + 'function keep(x) {\n  return x;\n}\n');
+  assert.match(classify(moved.c, moved.dir).stdout, /\nSCOPE=ok\n/);
+
+  // a new test file is not a scope trigger, but touching more than MAX_SCOPE_FILES code files is
+  const many = makeRepo(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`src/f${i}.js`, lines(3)])));
+  for (let i = 0; i < 6; i++) write(many.dir, `src/f${i}.js`, lines(3) + `  x${i}();\n`);
+  r = classify(many.c, many.dir);
+  assert.match(r.stdout, /\nSCOPE=review\nscope: 6 code files touched \(limit 5\)\n/);
+  assert.match(r.stdout, /^TIER=2 /, 'SCOPE never changes the tier');
+  const t1 = makeRepo({ 'src/app.js': lines(10) });
+  write(t1.dir, 'test/new.test.js', 'x\n');
+  assert.match(classify(t1.c, t1.dir).stdout, /\nSCOPE=ok\n/);
+
+  const src = fs.readFileSync(path.join(TEMPLATE, '.claude', 'scripts', 'classify-change.sh'), 'utf8');
+  assert.match(src, /^MAX_SCOPE_FILES=5 /m);
+  assert.match(src, /^SCOPE_CODE=/m);
+});
+
+test('delegate.sh contract: New patterns/files line and the scope-and-patterns paragraph; LOG cap is 12 KB', () => {
+  const src = fs.readFileSync(path.join(TEMPLATE, '.claude', 'scripts', 'delegate.sh'), 'utf8');
+  assert.match(src, /New patterns\/files: <list each new file and new abstraction with the precedent file it follows, or "none">/);
+  assert.match(src, /including the New patterns\/files line/);
+  assert.match(src, /Scope and patterns: make the smallest diff that satisfies the brief/);
+  assert.match(src, /search the repo for an existing pattern that already does it/);
+  assert.match(src, /stop with needs input: giving the options and how many files each touches/);
+  assert.match(src, /LOG_CAP=12288;/);
+  assert.match(fs.readFileSync(path.join(TEMPLATE, '.claude', 'scripts', 'check-report.sh'), 'utf8'), /Not run:, New patterns\/files:, Where:/);
 });

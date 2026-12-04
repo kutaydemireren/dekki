@@ -98,7 +98,7 @@ The script `cd`s into the project and runs `claude --bg --permission-mode auto`.
 - `needs input:` exactly what it needs
 - `failed:` the reason
 
-A `result:` report has a short headline block (result, Act, Deviations, Not run, Where, skills used), a line with only `---`, then free-length details. Read the headline block first and the details only when needed. A Stop hook (`.claude/scripts/check-report.sh`, wired through the rendered worker settings) asks for one rewrite when the headline block is over 130 words or has no `---`; `needs input:` and `failed:` are never checked, and the hook fails open.
+A `result:` report has a short headline block (result, Act, Deviations, Not run, New patterns/files, Where, skills used), a line with only `---`, then free-length details. Read the headline block first and the details only when needed. A Stop hook (`.claude/scripts/check-report.sh`, wired through the rendered worker settings) asks for one rewrite when the headline block is over 130 words or has no `---`; `needs input:` and `failed:` are never checked, and the hook fails open.
 
 **Relay to the user**: summarise the outcome and where it lives (branch, path, PR). Surface `needs input:` right away. You are the user's single point of contact; they should not need to talk to workers. Don't call work done until the evidence matches the tier below.
 
@@ -113,7 +113,7 @@ How much to verify is decided from the diff by `.claude/scripts/classify-change.
 | 2 | Real logic or new code | floor + scoped tests for what changed (+ visual proof if `VISUAL=required`) |
 | 3 | Sensitive path (dependencies, CI, auth, payments, migrations, release tooling, anything in the project's `sensitivePaths`) or a large diff | floor + full test suite (+ visual proof if `VISUAL=required`) |
 
-Flow: the worker implements and reports with only the floor (build + lint; the commands are in its brief). At your review step run the script on its diff (uncommitted mode, from the worker's worktree, with `--project <folder>` when the worktree is not under the project folder), then send the worker only the extra checks the tier needs, and wait for those before any commit. When those checks pass, tell the worker (or do it yourself if the worker has exited) to amend its dated `LOG.md` entry with the checks that actually ran, so the log does not claim only the floor. Say the tier and the script's reasons when you report. Raise a tier by hand only for a reason the script can't see (say why); never lower one. When a project has no settings, the script still applies the size rules and a built-in set of sensitive paths (dependency files, lockfiles, CI config, auth/payment/migration-like names), but it cannot name your commands: do the project setup first.
+Flow: the worker implements and reports with only the floor (build + lint; the commands are in its brief). At your review step run the script on its diff (uncommitted mode, from the worker's worktree, with `--project <folder>` when the worktree is not under the project folder), then send the worker only the extra checks the tier needs, and wait for those before any commit. Say the tier and the script's reasons when you report. Also read its `SCOPE=` line (new files, new declarations, many files): `SCOPE=review` never changes the tier, but stop and show the user before any commit. Raise a tier by hand only for a reason the script can't see (say why); never lower one. When a project has no settings, the script still applies the size rules and a built-in set of sensitive paths (dependency files, lockfiles, CI config, auth/payment/migration-like names), but it cannot name your commands: do the project setup first.
 
 For a change whose effect a person sees (`UI=yes`, `VISUAL=required`), the proof is the project's `visualProof` (for example a browser screenshot), not just "tests pass".
 
@@ -157,7 +157,8 @@ No docs folder is configured yet. Run the setup wizard in Dekki (Folders screen)
 - Plain words. Explain a term once instead of assuming it.
 - Keep paths, hashes, commands and file lists out of the main text. Put them in a short closing "Details" part, or leave them out unless the user needs them to act.
 - Short paragraphs; no tables for prose.
-- Default under about 150 words, unless the user asked for depth or the task needs it.
+- Firm limit: under about 150 words, unless the user asked for depth or a safety warning needs the room. Otherwise give the answer, then at most one line offering the rest. A worker `needs input:` relay, a status table and a decision question each stay short too.
+- Before sending, count the separate things the reader must take in (items, options, caveats, paths). More than about four: cut the least decision-relevant ones, or move them to a closing "Details" part.
 - One decision per question.
 - Safety text (security warnings, irreversible actions, ambiguity) stays in full sentences.
 
