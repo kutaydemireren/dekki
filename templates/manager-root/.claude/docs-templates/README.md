@@ -10,7 +10,7 @@ One subfolder per project. Each holds five short docs: the project's memory, for
 | `LOG.md` | What happened, per session: what was done, what is next, what the next agent should know. | the end of every session |
 | `INBOX.md` | Bugs and ideas people reported, one block each, with a Status. | someone reports one; an entry is picked up or finished |
 
-`archive/` inside a project folder holds text moved out of DECISIONS and LOG. Nobody reads it by default.
+`archive/` inside a project folder holds decisions moved out of DECISIONS. Nobody reads it by default.
 
 ## Rules
 - **Read first.** Before any change read START-HERE and the newest LOG entry, then only the SPEC and DECISIONS sections the change touches. Never read a whole big file when a section will do.
@@ -26,8 +26,9 @@ One subfolder per project. Each holds five short docs: the project's memory, for
 - When the file passes about 20 KB, archive or merge entries until it is under again. Readers load only the area they need.
 
 ## LOG maintenance
-- Newest entry last. Each entry: what you did, what is next, what the next agent should know, the docs you touched.
-- When the file passes about 25 KB, compress everything except the newest 5 entries and anything about unmerged work or open follow-ups, whatever its age, into a short digest that keeps the facts the next agent needs. First check each fact is already in SPEC or DECISIONS. Keep the old text in `archive/`.
+- Newest entry last. Each entry is at most about 5 lines: what changed that no owner doc says, what is next, what the next agent should know. No check receipts (tests run, docs read, copies made): git and the PR hold them.
+- Compress by size, not age. When the file passes about 12 KB, fold older entries into two standing lists at the top (test and sandbox gotchas, things never verified live) and delete them, keeping anything about unmerged work or open follow-ups. First check each fact is already in SPEC or DECISIONS.
+- Keep no dated snapshot copies of old text. The only archive file is `archive/DECISIONS-archive.md`.
 
 ## INBOX
 Each entry is a block (the format is at the top of the project's `INBOX.md`) with a Status: `open`, `picked up (branch)`, then `done (date, branch or commit)`. When someone asks you to log or note a bug or idea, append an entry under "Open" and do nothing else unless asked. When someone asks you to fix or improve the project with no specific target, read the INBOX first. A done entry moves to "Done".

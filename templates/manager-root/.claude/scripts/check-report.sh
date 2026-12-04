@@ -54,7 +54,7 @@ def main():
     why = ("the headline block (text before the --- line) is %d words, limit %d" % (words, limit)) if sep else "there is no line that is exactly --- separating the headline block from the details"
     sys.stderr.write(
         "Report check: " + why + ". Rewrite your result: report once: keep the headline block to about 100 words "
-        "(result:, Act:, Deviations:, Not run:, Where:, skills used:), put a line with only --- after it, "
+        "(result:, Act:, Deviations:, Not run:, New patterns/files:, Where:, skills used:), put a line with only --- after it, "
         "and move evidence, file lists, test output and paths below it. Keep every Act, Deviations and Not run item above the line. "
         "Do not drop facts, only move them.\n")
     return 2

@@ -17,8 +17,8 @@
 set -euo pipefail
 
 EFFORT=medium
-# Doc size caps in bytes, matching the docs README (about 25 KB, 20 KB, 4 KB). Over a cap only warns the manager.
-LOG_CAP=25600; DECISIONS_CAP=20480; START_HERE_CAP=4096
+# Doc size caps in bytes, matching the docs README (about 12 KB, 20 KB, 4 KB). Over a cap only warns the manager.
+LOG_CAP=12288; DECISIONS_CAP=20480; START_HERE_CAP=4096
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOG="$ROOT/.claude/delegations.log"
 HARNESS="$ROOT/.claude/scripts/harness.mjs"
@@ -49,11 +49,13 @@ result: <one-line headline>
 Act: <what the manager or user must decide or do, or "none">
 Deviations: <from the brief, or "none">
 Not run: <checks skipped and why, or "none">
+New patterns/files: <list each new file and new abstraction with the precedent file it follows, or "none">
 Where: <branch/commit/PR/path>
 skills used: <names, or none; if a project skill clearly applied and you did not use it, say why>
 ---
 <details: evidence, file lists, test output, paths. No length cap. Give an artifact for each claim you make (test output, screenshot path, commit).>
-Everything the manager must act on goes above the --- line, which is on its own line. The part above it is the headline block, about 100 words; a Stop hook checks it once and asks you to shorten it if it is over 130 words or has no --- line. needs input: and failed: reports are never shortened or checked.
+Everything the manager must act on goes above the --- line, which is on its own line, including the New patterns/files line. The part above it is the headline block, about 100 words; a Stop hook checks it once and asks you to shorten it if it is over 130 words or has no --- line. needs input: and failed: reports are never shortened or checked.
+Scope and patterns: make the smallest diff that satisfies the brief, and answer the literal ask first. Before adding a new file, type, helper, route or abstraction, search the repo for an existing pattern that already does it (name two places you looked) and reuse it. If none fits, or the real fix is bigger than the brief implies, stop with needs input: giving the options and how many files each touches. Never refactor outside the ticket.
 Voice (no skill call needed): answer first; no greeting, recap, closer or filler. Drop articles only when the sentence still reads in one pass; never drop not, never, no, only or except. Code, commands, paths, numbers and error text stay exact. No text between routine tool calls, except a one-line status at a phase change. Security warnings, irreversible actions and anything ambiguous get full plain sentences. Text a human keeps (PR descriptions, docs, commit messages, user-facing copy) is plain prose, not clipped shorthand.
 Before you commit or hand over text a human keeps, check for the unslop scanner at "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/unslop/scripts/banned_phrase_scan.py". If that file exists, run it over the text: python3 -I <scanner> < <file> (or pipe the text in; exit 1 means hits). Fix only hits that are real filler or AI phrasing: a match alone does not authorise an edit, and facts, numbers, names, code and negations stay exact. No hits means do nothing more. If the file does not exist, skip this step silently.
 Secrets: never read or print the contents of secret or credential files (.env files, key files, token files, anything the guardrails above name): no cat, no Read, no head, grep or sed of them, and never put a secret value in a command line, log, screenshot, report or commit. To use one, load it inside the command that needs it (for example: set -a; . <file>; set +a; then the command using the variable) and make sure nothing echoes it. If a secret value shows up anyway (tool output, log, screenshot), say so at once in your report: which secret, where it appeared, and that it needs rotating. Never hide an exposure.

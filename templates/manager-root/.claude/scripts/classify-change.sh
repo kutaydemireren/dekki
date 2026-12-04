@@ -9,7 +9,8 @@
 #   add  --project <folder>  when <project-dir> is not under that folder of the manager folder (a worktree elsewhere)
 #
 # First output line is machine-readable: TIER=<0-3> UI=<yes|no> VISUAL=<required|no>
-# Then one line per reason, then the verification recipe (with the project's own commands when they are saved).
+# Second line: SCOPE=<ok|review>, then one "scope:" line per trigger and a recommendation. SCOPE never changes the tier.
+# Then one line per tier reason, then the verification recipe (with the project's own commands when they are saved).
 #
 # Project settings come from .claude/harness.json (projects.<folder>): sensitivePaths and uiPaths are extended regexes
 # (grep -E) matched against changed file paths. A small built-in set is always sensitive: dependency manifests and
@@ -21,6 +22,10 @@ MAX_T1_ADDED=10        # T1: at most this many added code lines ...
 T1_DELETE_RATIO=2      # ... and deletions at least this many times the additions (mostly removal)
 MAX_T2_ADDED=150       # above this many added code lines the change counts as large (T3)
 MAX_T2_FILES=12        # same, by number of code files
+MAX_SCOPE_FILES=5      # SCOPE=review above this many touched code files (tests included)
+# Files the scope report checks for new files and new top-level declarations (extended regex on the path; docs and assets
+# are always skipped). The default looks at every file with an extension: narrow it to your source extensions if config files are noisy.
+SCOPE_CODE='\.[A-Za-z0-9]+$'
 
 # Built-in sensitive files: dependency manifests, lockfiles, CI, container and build config, infrastructure files.
 SENSITIVE_FILES='(^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile(\.lock)?|requirements[^/]*\.txt|Pipfile(\.lock)?|pyproject\.toml|poetry\.lock|uv\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|composer\.(json|lock)|pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|Makefile|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|\.gitlab-ci\.yml|Jenkinsfile|azure-pipelines\.ya?ml|bitbucket-pipelines\.yml|[^/]*\.tfvars?|[^/]*\.tf)$|(^|/)(\.github|\.circleci|\.buildkite)/'
@@ -93,7 +98,56 @@ records="$(COMMENT="$COMMENT" awk '
   inhunk && /^-/ { deleted++; next }
   END { flush() }' <<<"$patch")"
 
-[[ -n "$records" ]] || { echo "TIER=0 UI=no VISUAL=no"; echo "- empty diff"; exit 0; }
+[[ -n "$records" ]] || { echo "TIER=0 UI=no VISUAL=no"; echo "SCOPE=ok"; echo "- empty diff"; exit 0; }
+
+# Scope report. Records: N = new file, A = added column-0 declaration, R = removed declaration (any indentation, so a
+# moved or re-indented declaration is recognised). A declaration is "<kind> <name>"; common modifiers are skipped.
+scope_records="$(awk '
+  function decl(l,   kind, rest, ok) {
+    sub(/^[[:space:]]+/, "", l); ok = 1
+    while (ok) {
+      ok = 0
+      if (match(l, /^@[A-Za-z0-9_.]+(\([^)]*\))?[[:space:]]+/)) { l = substr(l, RLENGTH+1); ok = 1; continue }
+      if (match(l, /^(export|default|public|private|internal|protected|pub|static|open|final|abstract|sealed|data|async|inline|override|declare|extern|unsafe|suspend|actor|partial|readonly)[[:space:]]+/)) { l = substr(l, RLENGTH+1); ok = 1 }
+    }
+    if (!match(l, /^(function|def|fn|func|fun|class|struct|enum|interface|trait|impl|object|protocol|extension|module|record|type)[[:space:]]+/)) return ""
+    kind = substr(l, 1, RLENGTH); sub(/[[:space:]]+$/, "", kind); rest = substr(l, RLENGTH+1)
+    if (match(rest, /^<[^>]*>[[:space:]]*/)) rest = substr(rest, RLENGTH+1)
+    if (!match(rest, /^[A-Za-z_][A-Za-z0-9_.]*/)) return ""
+    return kind " " substr(rest, 1, RLENGTH)
+  }
+  /^diff --git / { path=$0; sub(/^diff --git a\/.* b\//, "", path); inhunk=0; next }
+  /^new file mode/ { printf "N\t%s\n", path; next }
+  /^@@/ { inhunk=1; next }
+  inhunk && /^\+/ { t=substr($0,2); if (t ~ /^[^[:space:]]/ && (d=decl(t)) != "") printf "A\t%s\t%s\n", path, d; next }
+  inhunk && /^-/ { d=decl(substr($0,2)); if (d != "") printf "R\t%s\n", d }
+' <<<"$patch")"
+
+# print_scope <touched code files>: the SCOPE line, one "scope:" line per trigger, a recommendation.
+print_scope() {
+  local nfiles="$1" kind a b newfiles="" newdecls="" removed=""
+  while IFS=$'\t' read -r kind a b; do
+    case "$kind" in
+      R) removed+="|$a|" ;;
+      N|A)
+        grep -Eq "$SCOPE_CODE" <<<"$a" || continue
+        grep -Eiq "$NONCODE" <<<"$a" && continue
+        grep -Eq "$TESTFILE|$GENERATED" <<<"$a" && continue
+        if [[ "$kind" == N ]]; then newfiles+="$a, "
+        elif [[ "$removed" != *"|$b|"* ]]; then newdecls+="$b ($a), "; fi ;;
+    esac
+  done < <(awk -F'\t' '$1=="R"' <<<"$scope_records"; awk -F'\t' '$1!="R"' <<<"$scope_records")
+  local r=()
+  [[ -n "$newfiles" ]] && r+=("scope: new non-test file(s): ${newfiles%, }")
+  [[ -n "$newdecls" ]] && r+=("scope: new top-level declaration(s), not moved: ${newdecls%, }")
+  (( nfiles > MAX_SCOPE_FILES )) && r+=("scope: $nfiles code files touched (limit $MAX_SCOPE_FILES)")
+  if (( ${#r[@]} )); then
+    echo "SCOPE=review"; printf '%s\n' "${r[@]}"
+    echo "scope: is there an existing pattern that already does this, and is every file needed for the ask? Show the user before committing."
+  else
+    echo "SCOPE=ok"
+  fi
+}
 
 added=0; deleted=0; code_files=0; new_code=0; sensitive_hits=""; ui_files=""; tests_only=1
 risky_hits=""; uimod_hits=""
@@ -144,6 +198,7 @@ vis=no; [[ "$ui" == yes && $tier -ge 2 ]] && vis=required
 [[ "$ui" == yes ]] && reasons+=("UI-visible files: $ui_files")
 
 echo "TIER=$tier UI=$ui VISUAL=$vis"
+print_scope "$code_files"
 for r in "${reasons[@]}"; do echo "- $r"; done
 cmd_line() { [[ -n "${CMDS[$1]:-}" ]] && echo "  $2: ${CMDS[$1]}" || true; }
 case "$tier" in
