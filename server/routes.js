@@ -16,6 +16,7 @@ import { startAgent } from './projects.js';
 import { listTree, openPath } from './tree.js';
 import { getIcon } from './icons.js';
 import { saveUpload } from './uploads.js';
+import { resumeAgent } from './resume.js';
 import { removeCheck, removeAgent, stopAgent, discardDraft } from './remove.js';
 import { listPrompts, savePrompt, movePrompt, makeFolder, trashPrompt, revealPrompt, revealTrash, startImprover, PromptError, MAX_BYTES } from './prompts.js';
 
@@ -234,6 +235,12 @@ export function apiRoutes() {
     if (st && req.method === 'POST') {
       const r = await stopAgent(st[1]);
       json(res, r.status, r);
+      return true;
+    }
+    const rs = /^\/api\/agents\/([^/]+)\/resume$/.exec(p);
+    if (rs && req.method === 'POST') {
+      const r = await resumeAgent(rs[1]);
+      json(res, r.ok ? 200 : r.status, r);
       return true;
     }
     const rm = /^\/api\/agents\/([^/]+)$/.exec(p);
