@@ -102,7 +102,20 @@ export default function SessionTab({ agentId, active, onTouched }) {
     return () => { live = false; closed = true; clearTimeout(slow); clearTimeout(retryTimer); window.removeEventListener('dekki:insert', onInsert); window.removeEventListener('dekki-theme', onTheme); ro.disconnect(); ws.close(); term.dispose(); };
   }, [agentId, attempt]);
 
-  const manualRetry = () => { retries.current = 0; setAttempt((n) => n + 1); };
+  // Reconnect first asks the server to wake the session when it is gone from `claude agents` (a promptless resume, no
+  // message is sent); a live session is not touched. If the wake fails, say why and do not attach.
+  const manualRetry = async () => {
+    retries.current = 0;
+    setHint('Checking the session…');
+    try {
+      const res = await fetch(`/api/agents/${agentId}/resume`, { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return setHint(`Could not resume the session: ${body.error || res.status}`);
+    } catch (e) {
+      return setHint(`Could not reach the deck server: ${e.message}`);
+    }
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     if (active) setTimeout(() => { try { fitRef.current?.fit(); } catch {} }, 0);
   }, [active]);
