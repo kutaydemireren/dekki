@@ -1,8 +1,8 @@
 # scripts
 
-Helper scripts for development and checks. Run them from the repo root. None of them is needed to use the deck.
+Helpers for developing Dekki and checking it. You never need them to use the deck. Run them from the repo root.
 
-Browser checks start headless Edge or Chrome. The default is the macOS Microsoft Edge path; set `DECK_TEST_BROWSER` to the executable of any Chromium-based browser to use another one, for example `DECK_TEST_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. They need `npm run build` first.
+The browser checks start headless Edge or Chrome. They look for Microsoft Edge at its macOS path; set `DECK_TEST_BROWSER` to the executable of any Chromium-based browser to use another, for example `DECK_TEST_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. Run `npm run build` first.
 
 | Script | What it does | Real agents? |
 |---|---|---|

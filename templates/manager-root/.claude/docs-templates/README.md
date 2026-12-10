@@ -1,6 +1,6 @@
 # Project docs: index and rules
 
-One subfolder per project. Each holds five short docs: the project's memory, for you and for the AI agents that work on it. The manager and every worker read them before changing a project and update them in the same session as the change.
+One subfolder per project, each with five short docs. Together they are the project's memory, for you and for the agents who work on it. The manager and every worker read them before changing a project, and update them in the same session as the change.
 
 | File | What it holds | Update when |
 |---|---|---|
