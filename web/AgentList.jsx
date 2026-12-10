@@ -7,6 +7,7 @@ import { MOD } from './shortcuts.js';
 import StatusGlyph from './StatusGlyph.jsx';
 import { PlusIcon } from './icons.jsx';
 import { useListMotion, Tick } from './motion.jsx';
+import { segClass, orderWorkers, DENSE_FROM } from './wbar.js';
 
 // Group names stay as groups.js has them; these are the labels shown.
 const GROUP_LABEL = { 'Needs input': 'Needs you', Running: 'Working' };
@@ -51,7 +52,6 @@ const PinIcon = () => (
   </svg>
 );
 
-const segClass = (w) => (w.state === 'working' ? 'working' : w.needsInput ? 'blocked' : w.state === 'failed' ? 'failed' : w.state === 'stopped' ? 'stopped' : 'done');
 
 // Manager line: one bar segment per worker (colour = state), the manager's one-line status text, a chevron that opens the workers.
 function ManagerLine({ status, workers, open, onToggle }) {
@@ -59,7 +59,7 @@ function ManagerLine({ status, workers, open, onToggle }) {
   const tip = [status?.tally, ...(status?.names || workers.map((w) => w.name))].filter(Boolean).join('\n');
   return (
     <div className={`mgr${onToggle ? ' toggle' : ''}`} title={`${onToggle ? (open ? 'Hide workers' : 'Show workers') : 'Matching workers'}\n${tip}`} onClick={onToggle ? (e) => { e.stopPropagation(); onToggle(); } : undefined}>
-      {workers.length > 0 && <span className="wbar">{workers.map((w) => <i key={w.id} className={segClass(w)} title={`${w.name}: ${segClass(w)}`} />)}</span>}
+      {workers.length > 0 && <span className={`wbar${workers.length > DENSE_FROM ? ' dense' : ''}`}>{orderWorkers(workers).map((w) => <i key={w.id} className={segClass(w)} title={`${w.name}: ${segClass(w)}`} />)}</span>}
       <span className={`mgr-text${status?.kind ? ` ${status.kind}` : ''}`}>{text}</span>
       {onToggle && <Chevron open={open} />}
     </div>
