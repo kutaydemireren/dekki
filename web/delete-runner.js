@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import { workerOutcome, deleteCard } from './cascade.js';
+import { workerOutcome, deleteCard, cardWanted } from './cascade.js';
 import { snack, updateSnack, dismissSnack } from './snackbar.js';
 
 // The delete runs here, not inside <DeleteDialog>, so closing the dialog does not stop it. A run is shown by the dialog
-// while the dialog is open; while it is closed and the run is still going, a snackbar card shows it (progress, then result).
+// while the dialog is open; a snackbar card shows it while the dialog is closed (progress, then result), and a plain success
+// always gets its "Deleted" card.
 // Rules (see cascade.js): workers get the plain delete, never discard; the manager goes last and only if no worker call failed.
 const runs = new Map(); // agent id -> { busy, name, n, total, current, workerResults, result }   (replaced on every change)
 const meta = new Map(); // agent id -> { dialogOpen, snackId, reopen }
@@ -16,15 +17,16 @@ export const useRun = (id) => useSyncExternalStore(subscribe, () => runs.get(id)
 
 function set(id, change) { runs.set(id, { ...runs.get(id), ...change }); show(id); emit(); }
 
-// The card follows the run, but only while the dialog is closed (the dialog already shows the same thing).
+// The card follows the run: progress only while the dialog is closed (the dialog shows it), the result always when it is a
+// plain success, and a kept or error result only while the dialog is closed (the open dialog already shows the details).
 function show(id) {
   const r = runs.get(id);
   const m = meta.get(id);
   if (!r || !m) return;
-  if (m.dialogOpen) { if (m.snackId != null) { dismissSnack(m.snackId); m.snackId = null; } return; }
   const card = r.busy
     ? { status: 'working', title: `Deleting “${r.name}”`, progress: r.total > 1 ? { n: r.n, total: r.total } : null, detail: r.current ? `removing ${r.current}` : '' }
     : { ...deleteCard(r.name, r.workerResults, r.result), progress: null };
+  if (!cardWanted(card.status, !!m.dialogOpen)) { if (m.snackId != null) { dismissSnack(m.snackId); m.snackId = null; } return; }
   const onOpen = () => m.reopen?.();
   if (m.snackId == null) m.snackId = snack({ key: `delete:${id}`, ...card, onOpen });
   else updateSnack(m.snackId, { ...card, onOpen });

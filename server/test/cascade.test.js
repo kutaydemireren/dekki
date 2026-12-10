@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planWorkers, workerOutcome, deleteCard } from '../../web/cascade.js';
+import { planWorkers, workerOutcome, deleteCard, cardWanted } from '../../web/cascade.js';
 
 const w = (id, over = {}) => ({ id, name: `worker-${id}`, state: 'done', needsInput: false, ...over });
 
@@ -63,4 +63,10 @@ test('deleteCard: an error names the failing worker, else the message; long text
   const b = deleteCard('m', [], { error: `${'x'.repeat(300)}\nsecond` });
   assert.equal(b.detail.length, 140);
   assert.equal(b.life, undefined, 'failed takes the held lifetime from its status');
+});
+
+test('cardWanted: a closed dialog always gets the card; an open one only a plain success', () => {
+  for (const s of ['working', 'done', 'needs', 'failed']) assert.equal(cardWanted(s, false), true);
+  assert.equal(cardWanted('done', true), true);
+  for (const s of ['working', 'needs', 'failed']) assert.equal(cardWanted(s, true), false);
 });
