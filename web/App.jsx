@@ -15,6 +15,7 @@ import SkillsPanel from './SkillsPanel.jsx';
 import NewAgentDialog from './NewAgentDialog.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import DeleteDialog from './DeleteDialog.jsx';
+import { forget as forgetDelete } from './delete-runner.js';
 import RenameDialog from './RenameDialog.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import PromptsPanel from './PromptsPanel.jsx';
@@ -25,8 +26,8 @@ import { useViewFade } from './motion.jsx';
 import { parseHash, buildHash } from './hash.js';
 import Palette from './Palette.jsx';
 import ShortcutSheet from './ShortcutSheet.jsx';
-import ToastHost from './Toast.jsx';
-import useToast from './useToast.js';
+import Snackbar from './Snackbar.jsx';
+import useToast from './snackbar.js';
 import useShortcuts from './useShortcuts.js';
 import { nextNeedingId, shortcutOrder, MOD } from './shortcuts.js';
 import { overlayCount } from './overlay-stack.js';
@@ -39,7 +40,8 @@ const ACCOUNT_COLORS = ['var(--acct-1)', 'var(--acct-2)', 'var(--acct-3)', 'var(
 export default function App() {
   const [agents, setAgents] = useState([]);
   const [error, setError] = useState(null); // the list poll failed (persistent banner)
-  const { toast } = useToast(); // a button action failed (transient)
+  const { toast, snack, updateSnack } = useToast(); // a button action failed (transient)
+  const lostCard = useRef(null); // the sticky "Reconnecting…" card while the deck cannot be reached
   const [notify, setNotify] = useState(true); // server-side macOS notifications (pref in state.json)
   useEffect(() => { fetch('/api/config').then((r) => r.json()).then((b) => setNotify(b.notify !== false)).catch(() => {}); }, []);
   const toggleNotify = () => fetch('/api/prefs/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !notify }) }).then((r) => r.json()).then((b) => b.ok && setNotify(b.notify)).catch(() => {});
@@ -194,9 +196,18 @@ export default function App() {
         // Another tab switched the account: this page's list is now for a different account, so start clean.
         if (body.account && acctRef.current == null) acctRef.current = body.account;
         if (!stop && body.account && body.account !== acctRef.current) { if (!linkSwitching.current) { location.hash = ''; location.reload(); } return; }
-        if (!stop) { setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null); }
+        if (!stop) {
+          setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null);
+          if (lostCard.current != null) { updateSnack(lostCard.current, { status: 'done', title: 'Reconnected', detail: '' }); lostCard.current = null; }
+        }
       } catch (e) {
-        if (!stop) setError(e.message);
+        if (stop) return;
+        // fetch itself failing (a TypeError) = the deck cannot be reached: a sticky card that becomes "Reconnected". A reply that
+        // says something is wrong (claude failed, bad JSON) is a different problem and keeps the banner in the sidebar.
+        if (e instanceof TypeError) {
+          setError(null);
+          if (lostCard.current == null) lostCard.current = snack({ key: 'reconnect', status: 'working', title: 'Reconnecting…', detail: 'Lost connection to the deck' });
+        } else setError(e.message);
       }
     }
     poll();
@@ -303,7 +314,7 @@ export default function App() {
             { label: menu.agent.mine === false ? 'Show in my list' : 'Move to Other agents', onClick: () => toggle('mine', menu.agent.id, menu.agent.mine === false) },
             { label: 'Rename', onClick: () => setRenaming(menu.agent) },
             { label: 'Stop', disabled: !alive(menu.agent), onClick: () => stopAgent(menu.agent) },
-            { label: 'Delete', danger: true, onClick: () => setDeleting(menu.agent) },
+            { label: 'Delete', danger: true, onClick: () => { forgetDelete(menu.agent.id); setDeleting(menu.agent); } },
           ]}
         />
       )}
@@ -312,7 +323,9 @@ export default function App() {
           agent={deleting}
           workers={nest(agents).children.get(deleting.id) || []}
           onClose={() => { setDeleting(null); setReload((n) => n + 1); }}
-          onDeleted={(id) => { if (id === selectedId) clearSelection(); }}
+          onDeleted={(id) => { if (id === selectedRef.current) clearSelection(); }}
+          onSettled={() => setReload((n) => n + 1)}
+          onReopen={() => setDeleting(deleting)}
         />
       )}
       {stopAsk && (
@@ -343,7 +356,7 @@ export default function App() {
       {wizard && <SetupWizard mode={wizard} onClose={() => setWizard(null)} onChanged={() => setRootKey((n) => n + 1)} onSetup={() => setWizard('setup')} />}
       {palette && <Palette agents={agents} actions={paletteActions} onSelectAgent={goTo} onClose={() => setPalette(false)} />}
       {help && <ShortcutSheet onClose={() => setHelp(false)} />}
-      <ToastHost />
+      <Snackbar />
       {showTree && <FolderTree rootKey={rootKey} onOpen={openPath} onMenu={(e, node) => setTreeMenu({ x: e.clientX, y: e.clientY, node })} />}
       <Sidebar
         multi={multi}

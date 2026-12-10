@@ -31,3 +31,24 @@ export function planWorkers(workers, checks = {}) {
     return { id: w.id, name: w.name, state: w.state, defaultOn: reasons.length === 0, disabled: Boolean(running), reason: reasons.join('; ') };
   });
 }
+
+const firstLine = (t, max = 140) => { const l = String(t || '').split('\n').find((x) => x.trim()) || ''; return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/**
+ * The finished delete as a snackbar card: { status, title, detail, life? }.
+ * done: everything removed. needs (held until closed): Claude kept the agent, or some of its workers; nothing was lost.
+ * failed: a call failed. result: the manager's own reply ({ok, kept, output} or {error}); workerResults: [{name, status: deleted|kept|error, text}].
+ */
+export function deleteCard(name, workerResults = [], result = {}) {
+  const count = (s) => workerResults.filter((r) => r.status === s).length;
+  const deleted = count('deleted');
+  const kept = count('kept');
+  if (result.error) {
+    const bad = workerResults.find((r) => r.status === 'error');
+    return { status: 'failed', title: `Could not delete “${name}”`, detail: firstLine(bad ? `${bad.name}: ${bad.text}` : result.error) };
+  }
+  if (result.kept) return { status: 'needs', life: 'held', title: `Claude kept “${name}”`, detail: firstLine(result.output) };
+  if (kept) return { status: 'needs', life: 'held', title: `Deleted “${name}”, kept ${plural(kept, 'worker')}`, detail: `${deleted} deleted · ${kept} kept by Claude` };
+  return { status: 'done', title: `Deleted “${name}”`, detail: workerResults.length ? `and ${plural(deleted, 'worker')}` : '' };
+}
