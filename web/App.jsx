@@ -40,7 +40,8 @@ const ACCOUNT_COLORS = ['var(--acct-1)', 'var(--acct-2)', 'var(--acct-3)', 'var(
 export default function App() {
   const [agents, setAgents] = useState([]);
   const [error, setError] = useState(null); // the list poll failed (persistent banner)
-  const { toast } = useToast(); // a button action failed (transient)
+  const { toast, snack, updateSnack } = useToast(); // a button action failed (transient)
+  const lostCard = useRef(null); // the sticky "Reconnecting…" card while the deck cannot be reached
   const [notify, setNotify] = useState(true); // server-side macOS notifications (pref in state.json)
   useEffect(() => { fetch('/api/config').then((r) => r.json()).then((b) => setNotify(b.notify !== false)).catch(() => {}); }, []);
   const toggleNotify = () => fetch('/api/prefs/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !notify }) }).then((r) => r.json()).then((b) => b.ok && setNotify(b.notify)).catch(() => {});
@@ -195,9 +196,18 @@ export default function App() {
         // Another tab switched the account: this page's list is now for a different account, so start clean.
         if (body.account && acctRef.current == null) acctRef.current = body.account;
         if (!stop && body.account && body.account !== acctRef.current) { if (!linkSwitching.current) { location.hash = ''; location.reload(); } return; }
-        if (!stop) { setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null); }
+        if (!stop) {
+          setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null);
+          if (lostCard.current != null) { updateSnack(lostCard.current, { status: 'done', title: 'Reconnected', detail: '' }); lostCard.current = null; }
+        }
       } catch (e) {
-        if (!stop) setError(e.message);
+        if (stop) return;
+        // fetch itself failing (a TypeError) = the deck cannot be reached: a sticky card that becomes "Reconnected". A reply that
+        // says something is wrong (claude failed, bad JSON) is a different problem and keeps the banner in the sidebar.
+        if (e instanceof TypeError) {
+          setError(null);
+          if (lostCard.current == null) lostCard.current = snack({ key: 'reconnect', status: 'working', title: 'Reconnecting…', detail: 'Lost connection to the deck' });
+        } else setError(e.message);
       }
     }
     poll();
