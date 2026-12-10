@@ -35,6 +35,10 @@ export function planWorkers(workers, checks = {}) {
 const firstLine = (t, max = 140) => { const l = String(t || '').split('\n').find((x) => x.trim()) || ''; return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+/** Should the delete card be on screen? status is the card's status (working|done|needs|failed). Closed dialog: always.
+ *  Open dialog: only a plain success (the dialog itself shows progress, kept and error details). */
+export const cardWanted = (status, dialogOpen) => !dialogOpen || status === 'done';
+
 /**
  * The finished delete as a snackbar card: { status, title, detail, life? }.
  * done: everything removed. needs (held until closed): Claude kept the agent, or some of its workers; nothing was lost.
