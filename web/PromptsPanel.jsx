@@ -3,6 +3,8 @@ import ContextMenu from './ContextMenu.jsx';
 import useEscape from './useEscape.js';
 import Dialog from './Dialog.jsx';
 import useToast from './snackbar.js';
+import { startTask } from './tasks.js';
+import { failureCard } from './snackbar-logic.js';
 import PlaceholderDialog from './PlaceholderDialog.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import ImproveDialog from './ImproveDialog.jsx';
@@ -173,12 +175,19 @@ export default function PromptsPanel({ target, onInsert, onAgent, onClose }) {
   }
   async function startAgent(text) {
     if (text.length > 20000) { say('Too long to start an agent with (20,000 characters max)'); return; }
-    try {
-      const res = await fetch('/api/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text }) });
-      const body = await res.json();
-      if (!res.ok || !body.ok) say(body.trust ? `Workspace not trusted. Run claude once in ${body.dir}` : body.error || 'Could not start the agent');
-      else onAgent(body.id);
-    } catch (e) { say(e.message); }
+    const r = await startTask({
+      key: `start:${Date.now()}`,
+      dialog: false, // nothing is open: the card shows at once; on success we open the session ourselves
+      working: { title: 'Starting agent…' },
+      run: async () => {
+        const res = await fetch('/api/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: text }) });
+        const body = await res.json();
+        return res.ok ? body : { ...body, ok: false };
+      },
+      success: () => null,
+      failure: (b) => failureCard('Could not start the agent', b),
+    });
+    if (r.ok) onAgent(r.body.id);
   }
   function perform(kind, text) {
     setDialog(null);

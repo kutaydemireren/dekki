@@ -8,6 +8,8 @@ import { TERM_FONT, TERM_FONT_SIZE, termThemeFor, remeasureWhenFontLoads } from 
 import { currentResolved } from './theme.js';
 import { termLinkHandler } from './term-links.js';
 import { isPromptEdit } from './draft-touch.js';
+import { startTask, dialogGone } from './tasks.js';
+import { failureCard } from './snackbar-logic.js';
 
 // xterm.js <-> WebSocket <-> node-pty running `claude attach <id>`. Closing the socket kills the pty;
 // the agent keeps running.
@@ -104,16 +106,30 @@ export default function SessionTab({ agentId, active, onTouched }) {
 
   // Reconnect first asks the server to wake the session when it is gone from `claude agents` (a promptless resume, no
   // message is sent); a live session is not touched. If the wake fails, say why and do not attach.
+  // If you leave this session while it is being woken, a snackbar card (web/tasks.js) carries on: sticky, then "Session resumed".
+  const taskKey = useRef(null);
+  useEffect(() => () => dialogGone(taskKey.current), []);
   const manualRetry = async () => {
     retries.current = 0;
     setHint('Checking the session…');
-    try {
-      const res = await fetch(`/api/agents/${agentId}/resume`, { method: 'POST' });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) return setHint(`Could not resume the session: ${body.error || res.status}`);
-    } catch (e) {
-      return setHint(`Could not reach the deck server: ${e.message}`);
-    }
+    taskKey.current = `resume:${agentId}:${Date.now()}`;
+    const r = await startTask({
+      key: taskKey.current,
+      working: { title: 'Resuming session…' },
+      run: async () => {
+        try {
+          const res = await fetch(`/api/agents/${agentId}/resume`, { method: 'POST' });
+          const body = await res.json().catch(() => ({}));
+          return res.ok ? { ...body, ok: true } : { ok: false, error: `Could not resume the session: ${body.error || res.status}` };
+        } catch (e) {
+          return { ok: false, error: `Could not reach the deck server: ${e.message}` };
+        }
+      },
+      success: () => ({ title: 'Session resumed', onOpen: () => { location.hash = `#${agentId}`; } }),
+      failure: (b) => failureCard('Resume failed', b),
+    });
+    if (r.detached) return;
+    if (!r.ok) return setHint(r.body.error);
     setAttempt((n) => n + 1);
   };
   useEffect(() => {

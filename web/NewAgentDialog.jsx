@@ -3,6 +3,8 @@ import Dialog from './Dialog.jsx';
 import WorkingFolderDialog from './WorkingFolderDialog.jsx';
 import SetupWizard from './SetupWizard.jsx';
 import { stripFrontmatter, fieldsOf, render } from './prompt-text.js';
+import { startTask, dialogGone } from './tasks.js';
+import { failureCard } from './snackbar-logic.js';
 
 // New agent = always the manager, started in the projects root. You describe what you want in the terminal
 // that opens next (slash commands, @files and autocomplete work exactly as in `claude`); the manager works
@@ -17,6 +19,8 @@ export default function NewAgentDialog({ onClose, onCreated, onRootChanged }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const rootRef = useRef('');
+  const taskKey = useRef(null);
+  useEffect(() => () => dialogGone(taskKey.current), []);
 
   const [items, setItems] = useState([]); // saved prompts, for the optional "start from" picker
   const [pick, setPick] = useState('');
@@ -52,15 +56,28 @@ export default function NewAgentDialog({ onClose, onCreated, onRootChanged }) {
     if (prompt && prompt.length > 20000) { setErr({ error: 'That prompt is too long to start an agent with (20,000 characters max).' }); return; }
     setBusy(true);
     setErr(null);
+    const label = name.trim() || 'manager';
+    taskKey.current = `start:${Date.now()}`;
     try {
-      const res = await fetch('/api/agents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() || undefined, prompt }),
+      // Keeps going if this dialog is closed meanwhile: a snackbar card (web/tasks.js) shows it and opens the session.
+      const r = await startTask({
+        key: taskKey.current,
+        working: { title: `Starting “${label}”…` },
+        run: async () => {
+          const res = await fetch('/api/agents', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name.trim() || undefined, prompt }),
+          });
+          const body = await res.json();
+          return res.ok ? body : { ...body, ok: false };
+        },
+        success: (b) => ({ title: `“${label}” started`, onOpen: () => onCreated(b.id, !!prompt) }),
+        failure: (b) => failureCard(`Could not start “${label}”`, b),
       });
-      const body = await res.json();
-      if (!res.ok || !body.ok) setErr(body);
-      else onCreated(body.id, !!prompt);
+      if (r.detached) return;
+      if (!r.ok) setErr(r.body);
+      else onCreated(r.body.id, !!prompt);
     } catch (e2) {
       setErr({ error: e2.message });
     } finally {
