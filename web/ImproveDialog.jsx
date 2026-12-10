@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Dialog from './Dialog.jsx';
+import { startTask, dialogGone } from './tasks.js';
+import { failureCard } from './snackbar-logic.js';
 
 // "Improve with Claude": starts a normal agent in the prompts folder that helps you rework one prompt. It asks you
 // (with Claude's ask prompt) when unsure and shows the new version before saving. Optional note = what you want.
@@ -8,20 +10,35 @@ export default function ImproveDialog({ path, dirty, onSave, onClose, onStarted 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
+  // The start keeps going if this dialog is closed meanwhile: a snackbar card (web/tasks.js) shows it and opens the agent.
+  const taskKey = useRef(null);
+  useEffect(() => () => dialogGone(taskKey.current), []);
+
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setErr(null);
     try {
       if (dirty && !(await onSave())) throw new Error('Could not save your edits first.');
-      const res = await fetch('/api/prompts/improve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, focus: focus.trim() || undefined }),
+      taskKey.current = `improve:${path}:${Date.now()}`;
+      const r = await startTask({
+        key: taskKey.current,
+        working: { title: 'Improving prompt…', detail: path },
+        run: async () => {
+          const res = await fetch('/api/prompts/improve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path, focus: focus.trim() || undefined }),
+          });
+          const body = await res.json();
+          return res.ok ? body : { ...body, ok: false };
+        },
+        success: (b) => ({ title: 'Improve agent started', detail: `${path}: open it to see the new version`, onOpen: () => onStarted(b.id) }),
+        failure: (b) => failureCard('Could not start the improve agent', b),
       });
-      const body = await res.json();
-      if (!res.ok || !body.ok) setErr(body);
-      else onStarted(body.id);
+      if (r.detached) return;
+      if (!r.ok) setErr(r.body);
+      else onStarted(r.body.id);
     } catch (e2) {
       setErr({ error: e2.message });
     } finally {

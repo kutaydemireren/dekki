@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyState, push, patch, leave, remove, visible, timedShown, lifeFor, detailLine, fill, hasClose } from '../../web/snackbar-logic.js';
+import { emptyState, push, patch, leave, remove, visible, timedShown, lifeFor, detailLine, fill, hasClose, failureCard } from '../../web/snackbar-logic.js';
 
 const add = (s, input) => push(s, input);
 const many = (s, n, input) => { let st = s; const ids = []; for (let i = 0; i < n; i++) { const r = push(st, { ...input, title: `${input.title} ${i}` }); st = r.state; ids.push(r.id); } return { state: st, ids }; };
@@ -124,6 +124,14 @@ test('leave marks the card; only shown, timed, live cards get a timer', () => {
 test('hidden timed cards get no timer until they come on screen', () => {
   const { state } = many(emptyState(), 5, { status: 'info', title: 'n' });
   assert.deepEqual(timedShown(state).map((c) => c.title), ['n 4', 'n 3', 'n 2']);
+});
+
+test('failureCard: first line of the error; a trust failure keeps its own title and its full help text', () => {
+  assert.deepEqual(failureCard('Could not start', { error: 'boom\nmore' }), { status: 'failed', title: 'Could not start', detail: 'boom' });
+  assert.equal(failureCard('Could not start').detail, '');
+  const t = failureCard('Could not start', { trust: true, error: 'Workspace not trusted', trustMessage: 'Run claude once in /x.', trustCommand: 'CLAUDE_CONFIG_DIR=/y claude' });
+  assert.deepEqual([t.status, t.title, t.detail], ['failed', 'Workspace not trusted', 'Run claude once in /x. CLAUDE_CONFIG_DIR=/y claude']);
+  assert.equal(failureCard('x', { trust: true, error: 'Workspace not trusted: here' }).detail, 'Workspace not trusted: here');
 });
 
 test('detail line and bar fill', () => {

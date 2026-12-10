@@ -106,3 +106,10 @@ export function fill(progress) {
   if (!progress || !progress.total) return 0;
   return Math.max(0.05, Math.min(1, (progress.n - 1) / progress.total));
 }
+
+/** A failed server reply ({ error, trust?, trustMessage?, trustCommand? }) as a card. A "Workspace not trusted" failure keeps its
+ *  own title and its full text (message and command), since the user has to act on it. */
+export function failureCard(title, body = {}) {
+  if (body.trust) return { status: 'failed', title: 'Workspace not trusted', detail: [body.trustMessage || body.error, body.trustCommand].filter(Boolean).join(' ') };
+  return { status: 'failed', title, detail: String(body.error || '').split('\n').find((l) => l.trim()) || '' };
+}
