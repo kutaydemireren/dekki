@@ -83,8 +83,8 @@
 .mgr-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mgr-text.stalled { color: var(--am); }
 .mgr .chev { margin-left: auto; }
-.wbar { display: inline-flex; gap: 2px; flex: none; }
-.wbar i { width: 7px; height: 12px; border-radius: 2px; background: var(--b3); }
+.wbar { display: inline-flex; gap: 2px; flex: 0 1 auto; min-width: 0; max-width: 65%; overflow: hidden; }
+.wbar i { width: 7px; flex: 0 1 auto; min-width: 2px; height: 12px; border-radius: 2px; background: var(--b3); }
 .wbar i.done { background: var(--gr); opacity: .7; }
 .wbar i.working { background: var(--ac); animation: wbar-breathe 1.6s ease-in-out infinite; }
 .wbar i.blocked { background: var(--am); }
