@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ContextMenu from './ContextMenu.jsx';
 import useEscape from './useEscape.js';
 import Dialog from './Dialog.jsx';
-import useToast from './useToast.js';
+import useToast from './snackbar.js';
 import PlaceholderDialog from './PlaceholderDialog.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import ImproveDialog from './ImproveDialog.jsx';
@@ -65,7 +65,7 @@ export default function PromptsPanel({ target, onInsert, onAgent, onClose }) {
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(null);
   const [dialog, setDialog] = useState(null); // {type: 'new'|'folder'|'rename'|'delete'|'fill', ...}
-  const { toast } = useToast();
+  const { toast, tip } = useToast();
   const [hints, setHints] = useState(false);
   const drag = useRef(null); // {path, folder} while a drag is in progress
   const [dropAt, setDropAt] = useState(null); // folder path ('' = top level) under the drag
@@ -184,7 +184,7 @@ export default function PromptsPanel({ target, onInsert, onAgent, onClose }) {
     setDialog(null);
     if (kind === 'insert') { onInsert(text); return; }
     if (kind === 'start') { startAgent(text); return; }
-    navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Copy failed'));
+    navigator.clipboard.writeText(text).then(() => tip('Copied'), () => say('Copy failed'));
   }
 
   const q = query.trim().toLowerCase();

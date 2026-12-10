@@ -1,4 +1,4 @@
-/* Power use (phase 3): command palette, dialog shell, toast, shortcut sheet, group-by-project toggle.
+/* Power use (phase 3): command palette, dialog shell, snackbar, shortcut sheet, group-by-project toggle.
    Look matches assets/ui-redesign-mock.html (.pal, .toast). Tokens only; motion off under prefers-reduced-motion (base.css). */
 
 @keyframes pw-fade { from { opacity: 0; } }
@@ -37,10 +37,32 @@ button.danger:focus-visible { outline-color: var(--rd); }
 .pal .foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--ln); color: var(--f3); font-size: var(--fs-sm); }
 .pal .foot kbd { margin-right: 2px; }
 
-/* Toast: bottom-right, one at a time */
+/* Snackbar: top right under the header, 300px cards stacked downward (web/Snackbar.jsx). The tip is the tiny 2 s "Copied" pill. */
+@keyframes snack-in { from { opacity: 0; transform: translateX(24px); } }
+@keyframes snack-out { to { opacity: 0; transform: translateX(24px); } }
+.snack-host { position: fixed; top: 64px; right: 16px; width: 300px; z-index: 30; display: flex; flex-direction: column; gap: var(--s2); pointer-events: none; }
+.snack { pointer-events: auto; position: relative; background: var(--b3); border: 1px solid var(--ln2); border-radius: 10px; box-shadow: var(--shadow); animation: snack-in .16s cubic-bezier(.2, .9, .3, 1.1); }
+.snack.leaving { animation: snack-out .16s ease-in forwards; }
+.snack.failed { border-color: var(--rd); }
+.snack-main { display: flex; align-items: flex-start; gap: var(--s2); width: 100%; box-sizing: border-box; padding: 9px 28px 9px 12px; background: none; border: 0; color: var(--f1); font: inherit; text-align: left; cursor: default; }
+.snack.go .snack-main { cursor: pointer; }
+.snack.go .snack-main:hover { background: var(--b3-hover); border-radius: 10px; }
+.snack-main .g { margin-top: 1px; }
+.snack-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.snack-title { overflow-wrap: anywhere; }
+.snack-count { color: var(--f3); }
+.snack-detail { font-size: var(--fs-sm); color: var(--f2); overflow-wrap: anywhere; }
+.snack-go { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--f3); font-size: var(--fs-lg); }
+.snack.go .snack-main { padding-right: 30px; }
+.snack-bar { display: block; height: 3px; margin-top: 4px; border-radius: 2px; background: var(--ac-soft); overflow: hidden; }
+.snack-bar i { display: block; height: 100%; background: var(--ac); transition: width .16s ease-out; }
+.snack-x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; line-height: 1; border: 0; background: none; color: var(--f3); border-radius: var(--r1); cursor: pointer; opacity: 0; }
+.snack:hover .snack-x, .snack:focus-within .snack-x { opacity: 1; }
+.snack-x:hover { color: var(--f1); background: var(--b2); }
+.snack.go .snack-x { top: 4px; }
+.snack-more { pointer-events: auto; align-self: flex-end; font-size: var(--fs-sm); color: var(--f2); background: var(--b3); border: 1px solid var(--ln2); border-radius: var(--r-pill); padding: 2px 10px; }
 .toast-host { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; justify-content: flex-end; pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: var(--s2); max-width: 420px; background: var(--b3); border: 1px solid var(--ln2); padding: 9px 14px; border-radius: 10px; box-shadow: var(--shadow); animation: pw-rise var(--t-enter) ease-out; cursor: default; }
-.toast.error { border-color: var(--rd); }
+.toast { pointer-events: none; background: var(--b3); border: 1px solid var(--ln2); padding: 5px 12px; border-radius: 10px; box-shadow: var(--shadow); font-size: var(--fs-sm); animation: pw-rise var(--t-enter) ease-out; }
 
 /* Sidebar: search hint and the Status | Project switch */
 .search-kbd { flex: none; }

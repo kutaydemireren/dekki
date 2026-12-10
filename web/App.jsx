@@ -25,8 +25,8 @@ import { useViewFade } from './motion.jsx';
 import { parseHash, buildHash } from './hash.js';
 import Palette from './Palette.jsx';
 import ShortcutSheet from './ShortcutSheet.jsx';
-import ToastHost from './Toast.jsx';
-import useToast from './useToast.js';
+import Snackbar from './Snackbar.jsx';
+import useToast from './snackbar.js';
 import useShortcuts from './useShortcuts.js';
 import { nextNeedingId, shortcutOrder, MOD } from './shortcuts.js';
 import { overlayCount } from './overlay-stack.js';
@@ -343,7 +343,7 @@ export default function App() {
       {wizard && <SetupWizard mode={wizard} onClose={() => setWizard(null)} onChanged={() => setRootKey((n) => n + 1)} onSetup={() => setWizard('setup')} />}
       {palette && <Palette agents={agents} actions={paletteActions} onSelectAgent={goTo} onClose={() => setPalette(false)} />}
       {help && <ShortcutSheet onClose={() => setHelp(false)} />}
-      <ToastHost />
+      <Snackbar />
       {showTree && <FolderTree rootKey={rootKey} onOpen={openPath} onMenu={(e, node) => setTreeMenu({ x: e.clientX, y: e.clientY, node })} />}
       <Sidebar
         multi={multi}
