@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import Dialog from './Dialog.jsx';
-import { planWorkers, workerOutcome } from './cascade.js';
+import { planWorkers } from './cascade.js';
+import { useRun, startDelete, dialogOpened, dialogClosed } from './delete-runner.js';
+
+const progressLabel = (r) => (r.total > 1 ? `Deleting ${r.n} of ${r.total}…` : 'Deleting…');
 
 // Confirm + `claude rm <id>`. The plain Delete never loses work: if claude keeps the worktree (uncommitted
 // changes, unpushed commits) its message is shown. "Discard changes and delete" is a separate, explicitly
@@ -8,26 +11,33 @@ import { planWorkers, workerOutcome } from './cascade.js';
 // A manager can take its workers along ("Also delete its workers", on by default): only finished, clean
 // workers are ticked (see cascade.js), they get the plain delete (never discard), and the manager goes last,
 // and only if no worker call failed, so the remaining workers stay nested under it.
-export default function DeleteDialog({ agent, workers = [], onClose, onDeleted }) {
+export default function DeleteDialog({ agent, workers = [], onClose, onDeleted, onSettled, onReopen }) {
   const [check, setCheck] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null); // {ok, kept, output} | {error}
+  const [checkError, setCheckError] = useState(null);
   const [understood, setUnderstood] = useState(false);
   const [plan, setPlan] = useState(null); // per worker, once its remove-check is in
   const [picked, setPicked] = useState(() => new Set());
   const [alsoWorkers, setAlsoWorkers] = useState(true);
-  const [workerResults, setWorkerResults] = useState([]); // [{id, name, status: deleted|kept|error, text}]
   const hasWorkers = workers.length > 0;
+  // The delete itself runs in delete-runner.js, so it keeps going when this dialog is closed (a snackbar card then shows it).
+  const run = useRun(agent.id);
+  const busy = !!run?.busy;
+  const workerResults = run?.workerResults || [];
+  const result = run?.result || (checkError ? { error: checkError } : null);
+  const gone = !!run?.result?.ok && !run.result.kept; // reopened from the card after it was deleted: nothing left to check
+
+  useEffect(() => { dialogOpened(agent.id); return () => dialogClosed(agent.id); }, [agent.id]);
 
   useEffect(() => {
+    if (gone) return;
     fetch(`/api/agents/${agent.id}/remove-check`)
       .then((r) => r.json())
       .then(setCheck)
-      .catch((e) => setResult({ error: e.message }));
-  }, [agent.id]);
+      .catch((e) => setCheckError(e.message));
+  }, [agent.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!hasWorkers) return;
+    if (!hasWorkers || gone) return;
     Promise.all(workers.map((w) => fetch(`/api/agents/${w.id}/remove-check`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined)))
       .then((list) => {
         const p = planWorkers(workers, Object.fromEntries(workers.map((w, i) => [w.id, list[i]])));
@@ -38,43 +48,9 @@ export default function DeleteDialog({ agent, workers = [], onClose, onDeleted }
 
   const togglePick = (id) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  async function deleteOne(id, discard) {
-    const res = await fetch(`/api/agents/${id}${discard ? '?discard=1' : ''}`, { method: 'DELETE' });
-    return res.json();
-  }
-
-  async function remove(discard) {
-    setBusy(true);
-    try {
-      const out = [];
-      let failed = false;
-      if (hasWorkers && alsoWorkers && plan) {
-        for (const p of plan.filter((x) => picked.has(x.id) && !x.disabled)) {
-          try {
-            const body = await deleteOne(p.id, false); // workers never get the discard step
-            const outcome = workerOutcome(body);
-            if (outcome === 'deleted' || outcome === 'gone') { out.push({ id: p.id, name: p.name, status: 'deleted', text: outcome === 'gone' ? 'already gone' : '' }); onDeleted(p.id); }
-            else if (outcome === 'kept') out.push({ id: p.id, name: p.name, status: 'kept', text: body.output });
-            else { out.push({ id: p.id, name: p.name, status: 'error', text: body.error }); failed = true; }
-          } catch (e) {
-            out.push({ id: p.id, name: p.name, status: 'error', text: e.message });
-            failed = true;
-          }
-        }
-      }
-      setWorkerResults(out);
-      if (failed) {
-        setResult({ error: `A worker could not be deleted, so “${agent.name}” was not deleted either (its remaining workers stay under it).` });
-        return;
-      }
-      const body = await deleteOne(agent.id, discard);
-      setResult(body);
-      if (body.ok && !body.kept) onDeleted(agent.id);
-    } catch (e) {
-      setResult({ error: e.message });
-    } finally {
-      setBusy(false);
-    }
+  function remove(discard) {
+    const steps = hasWorkers && alsoWorkers && plan ? plan.filter((x) => picked.has(x.id) && !x.disabled).map((x) => ({ id: x.id, name: x.name })) : [];
+    startDelete({ agent, steps, discard, onDeleted, onSettled, reopen: onReopen });
   }
 
   const deleted = result?.ok && !result.kept;
@@ -89,7 +65,7 @@ export default function DeleteDialog({ agent, workers = [], onClose, onDeleted }
         <button onClick={onClose}>{deleted ? 'Close' : result ? 'Close' : 'Cancel'}</button>
         {!deleted && !result?.kept && (
           <button className="primary danger" onClick={() => remove(false)} disabled={busy || !check || check.running || (hasWorkers && !plan)}>
-            {busy ? 'Deleting…' : 'Delete'}
+            {busy ? progressLabel(run) : 'Delete'}
           </button>
         )}
       </>
@@ -153,7 +129,7 @@ export default function DeleteDialog({ agent, workers = [], onClose, onDeleted }
             </label>
             <div style={{ marginTop: 8 }}>
               <button className="primary danger" disabled={!understood || busy} onClick={() => remove(true)}>
-                {busy ? 'Deleting…' : 'Discard changes and delete'}
+                {busy ? progressLabel(run) : 'Discard changes and delete'}
               </button>
             </div>
           </div>

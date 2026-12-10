@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planWorkers, workerOutcome } from '../../web/cascade.js';
+import { planWorkers, workerOutcome, deleteCard } from '../../web/cascade.js';
 
 const w = (id, over = {}) => ({ id, name: `worker-${id}`, state: 'done', needsInput: false, ...over });
 
@@ -41,4 +41,26 @@ test('planWorkers: a running worker is disabled even if only the check says so; 
   assert.equal(planWorkers([w('a')], { a: { running: true, dirty: [] } })[0].disabled, true);
   assert.deepEqual(planWorkers([]), []);
   assert.equal(planWorkers([w('a')])[0].defaultOn, false); // no checks at all: nothing ticked
+});
+
+test('deleteCard: all deleted, with and without workers', () => {
+  assert.deepEqual(deleteCard('m', [], { ok: true, kept: false }), { status: 'done', title: 'Deleted “m”', detail: '' });
+  const c = deleteCard('m', [{ status: 'deleted' }, { status: 'deleted' }], { ok: true });
+  assert.deepEqual([c.status, c.detail], ['done', 'and 2 workers']);
+  assert.equal(deleteCard('m', [{ status: 'deleted' }], { ok: true }).detail, 'and 1 worker');
+});
+
+test('deleteCard: Claude kept the agent or some workers stays until closed (held), nothing is called an error', () => {
+  const a = deleteCard('m', [], { ok: true, kept: true, output: 'kept abc: unpushed commits\nmore' });
+  assert.deepEqual([a.status, a.life, a.title, a.detail], ['needs', 'held', 'Claude kept “m”', 'kept abc: unpushed commits']);
+  const b = deleteCard('m', [{ status: 'deleted' }, { status: 'kept' }, { status: 'kept' }], { ok: true });
+  assert.deepEqual([b.status, b.life, b.title, b.detail], ['needs', 'held', 'Deleted “m”, kept 2 workers', '1 deleted · 2 kept by Claude']);
+});
+
+test('deleteCard: an error names the failing worker, else the message; long text is cut to one line', () => {
+  const a = deleteCard('m', [{ name: 'w1', status: 'error', text: 'boom' }], { error: 'A worker could not be deleted' });
+  assert.deepEqual([a.status, a.title, a.detail], ['failed', 'Could not delete “m”', 'w1: boom']);
+  const b = deleteCard('m', [], { error: `${'x'.repeat(300)}\nsecond` });
+  assert.equal(b.detail.length, 140);
+  assert.equal(b.life, undefined, 'failed takes the held lifetime from its status');
 });

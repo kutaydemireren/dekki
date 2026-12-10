@@ -15,6 +15,7 @@ import SkillsPanel from './SkillsPanel.jsx';
 import NewAgentDialog from './NewAgentDialog.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import DeleteDialog from './DeleteDialog.jsx';
+import { forget as forgetDelete } from './delete-runner.js';
 import RenameDialog from './RenameDialog.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import PromptsPanel from './PromptsPanel.jsx';
@@ -303,7 +304,7 @@ export default function App() {
             { label: menu.agent.mine === false ? 'Show in my list' : 'Move to Other agents', onClick: () => toggle('mine', menu.agent.id, menu.agent.mine === false) },
             { label: 'Rename', onClick: () => setRenaming(menu.agent) },
             { label: 'Stop', disabled: !alive(menu.agent), onClick: () => stopAgent(menu.agent) },
-            { label: 'Delete', danger: true, onClick: () => setDeleting(menu.agent) },
+            { label: 'Delete', danger: true, onClick: () => { forgetDelete(menu.agent.id); setDeleting(menu.agent); } },
           ]}
         />
       )}
@@ -312,7 +313,9 @@ export default function App() {
           agent={deleting}
           workers={nest(agents).children.get(deleting.id) || []}
           onClose={() => { setDeleting(null); setReload((n) => n + 1); }}
-          onDeleted={(id) => { if (id === selectedId) clearSelection(); }}
+          onDeleted={(id) => { if (id === selectedRef.current) clearSelection(); }}
+          onSettled={() => setReload((n) => n + 1)}
+          onReopen={() => setDeleting(deleting)}
         />
       )}
       {stopAsk && (
