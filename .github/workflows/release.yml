@@ -4,7 +4,7 @@ name: Release
 # commit. The commit is the one the run started on: pick the branch or tag in
 # "Use workflow from" (main for a normal release). The tag is "v" + the version
 # in package.json at that commit, so bump the version first (see "Cutting a
-# release" in the README). GitHub's automatic source archives are the download;
+# release" in docs/RELEASING.md). GitHub's automatic source archives are the download;
 # nothing is built or attached.
 
 on:
