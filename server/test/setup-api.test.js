@@ -84,6 +84,8 @@ test('API: status, preview, apply (saves a new working folder), health, idempote
     assert.equal(r.status, 400);
     assert.equal(readState().root, '');
 
+    // this account trusted the working folder only (the global config file is in the temp HOME)
+    fs.writeFileSync(path.join(homeDir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(root)]: { hasTrustDialogAccepted: true } } }));
     // apply: writes, saves the folder, returns the health result
     r = await call('POST', '/api/setup/apply', { root, docsDir: docs, neverTouch: 'prod', preferences: { replyStyle: 'detailed' } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -97,7 +99,8 @@ test('API: status, preview, apply (saves a new working folder), health, idempote
     // the apply answer carries the folders to trust once: the docs folder, then the git repos of the working folder
     assert.deepEqual(r.body.trust.dirs.map((d) => [d.kind, d.name]), [['docs', docs], ['project', 'app']]);
     assert.equal(r.body.trust.dirs[1].command, `cd "${path.join(fs.realpathSync(root), 'app')}" && claude`);
-    assert.equal(r.body.health.items.find((i) => i.id === 'trust').status, 'info');
+    assert.equal(r.body.health.items.find((i) => i.id === 'trust').status, 'info', 'the docs folder is not trusted yet: a note, not a failure');
+    assert.equal(r.body.health.verdict.state, 'notes');
 
     // GET shows what was saved, with the per-file state
     s = await call('GET', '/api/setup');

@@ -352,6 +352,44 @@ export function fileState({ exists, M, D, T }) {
   return { state: 'modified', action: 'flag', note: T === M ? 'You edited it; left alone.' : 'You edited it and the template changed; left alone.' };
 }
 
+/**
+ * A short unified-style diff of two texts for the review screen: "-" is the line in your file, "+" the template's line,
+ * two lines of context, "@@" between separate hunks. At most `max` lines are returned; `more` counts the rest.
+ * null when the texts are equal or too large to compare cheaply.
+ */
+export function lineDiff(mine, template, { context = 2, max = 40 } = {}) {
+  const a = mine.split('\n');
+  const b = template.split('\n');
+  const n = a.length;
+  const m = b.length;
+  if (n * m > 4e6) return null;
+  const w = m + 1;
+  const t = new Uint32Array((n + 1) * w); // t[i*w+j] = longest common run of a[i..] and b[j..]
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i * w + j] = a[i] === b[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { ops.push([' ', a[i]]); i++; j++; }
+    else if (i < n && (j === m || t[(i + 1) * w + j] >= t[i * w + j + 1])) ops.push(['-', a[i++]]);
+    else ops.push(['+', b[j++]]);
+  }
+  const show = new Set();
+  ops.forEach(([k], x) => { if (k !== ' ') for (let y = Math.max(0, x - context); y <= Math.min(ops.length - 1, x + context); y++) show.add(y); });
+  if (!ops.some(([k]) => k !== ' ')) return null;
+  const out = [];
+  let prev = -2;
+  ops.forEach(([k, line], x) => {
+    if (!show.has(x)) return;
+    if (prev !== x - 1 && out.length) out.push('@@');
+    out.push(`${k}${line}`);
+    prev = x;
+  });
+  return { text: out.slice(0, max).join('\n'), more: Math.max(0, out.length - max) };
+}
+
+const isText = (buf) => !buf.includes(0);
+
 const CLAUDE = 'CLAUDE.md';
 
 /** Docs folder README: blocks.json "docsReadme", else the template's docs-templates/README.md, else a short built-in one. */
@@ -476,7 +514,13 @@ export function planSetup(input, { state = readState(), home = os.homedir(), env
     let special = false;
     if (ls && (ls.isSymbolicLink() || !ls.isFile())) special = true; else if (ls) D = fileHash(fs.readFileSync(dst));
     const s = special ? { state: 'modified', action: 'none', note: 'Not a plain file; left alone.' } : fileState({ exists, M: manifest.files[f.rel], D, T });
-    files.push({ path: f.rel, where: 'root', ...s });
+    const entry = { path: f.rel, where: 'root', ...s };
+    if (s.action === 'flag' && D !== null && isText(f.buf)) { // show what the template would change; the file itself is never touched
+      const mine = fs.readFileSync(dst);
+      const d = isText(mine) ? lineDiff(mine.toString('utf8'), f.buf.toString('utf8')) : null;
+      if (d) entry.diff = { ...d, command: `diff -u ${dq(dst)} ${dq(path.join(tpl.dir, f.rel))}` };
+    }
+    files.push(entry);
     if (s.action === 'create' || s.action === 'update') { writes.push({ rel: f.rel, buf: f.buf, mode: f.mode, kind: s.action }); nextManifest.files[f.rel] = T; }
     else if (s.action === 'adopt') nextManifest.files[f.rel] = T;
   }
@@ -622,15 +666,41 @@ export const TRUST_REPO_MAX = 10;
  * `claude --bg` refuses a folder the user has not trusted once, and the trust prompt only appears in an interactive
  * `claude`. This lists the folders to open once: the docs folder, then the git repos found in the working folder
  * (at most TRUST_REPO_MAX, `more` counts the rest). A non-default account needs its own config dir on the command.
- * The deck never reads or writes the trust state (it lives in the account's global config file).
+ * This function never reads or writes the trust state; readTrusted() below reads it for the health check.
  */
+export const trustCommand = (dir, account, home = os.homedir()) => `cd ${dq(dir)} &&${account?.configDir ? ` CLAUDE_CONFIG_DIR=${dq(configDirOf(account, home))}` : ''} claude`;
 export function trustTargets(root, docsDir, account, home = os.homedir()) {
-  const env = account?.configDir ? ` CLAUDE_CONFIG_DIR=${dq(configDirOf(account, home))}` : '';
-  const cmd = (dir) => `cd ${dq(dir)} &&${env} claude`;
+  const cmd = (dir) => trustCommand(dir, account, home);
   const repos = listRepos(root).repos.filter((r) => r.git);
   const dirs = [{ kind: 'docs', name: docsDir, path: docsDir, command: cmd(docsDir) }];
   for (const r of repos.slice(0, TRUST_REPO_MAX)) { const p = path.join(root, r.name); dirs.push({ kind: 'project', name: r.name, path: p, command: cmd(p) }); }
   return { dirs, more: Math.max(0, repos.length - TRUST_REPO_MAX), accountLabel: account?.configDir ? account.label : null };
+}
+
+/**
+ * Read-only: the folders this account has accepted the trust prompt for. Claude keeps them in the account's global config
+ * file (`~/.claude.json` for the default account, `<config dir>/.claude.json` for another); only the `projects` entries
+ * with hasTrustDialogAccepted are read, nothing else from the file is kept or returned. {state:'ok', dirs:Set}, or
+ * {state:'missing'} (no file: the account never ran claude) or {state:'unreadable'} (not JSON, or an unknown shape).
+ * The file's format is Claude's own and unverified here: an unknown shape is reported as unreadable, never as untrusted.
+ */
+export function readTrusted(account, home = os.homedir()) {
+  const file = path.join(account?.configDir ? configDirOf(account, home) : home, '.claude.json');
+  const txt = readTextOrNull(file);
+  if (txt === null) return { state: 'missing' };
+  let v;
+  try { v = JSON.parse(txt); } catch { return { state: 'unreadable' }; }
+  if (!isObj(v) || (v.projects !== undefined && !isObj(v.projects))) return { state: 'unreadable' };
+  return { state: 'ok', dirs: new Set(Object.entries(v.projects || {}).filter(([, e]) => isObj(e) && e.hasTrustDialogAccepted === true).map(([d]) => d)) };
+}
+
+/** A folder counts as trusted when it, or a folder above it, was accepted. */
+export function isTrusted(dir, trusted) {
+  const real = (() => { try { return fs.realpathSync(dir); } catch { return dir; } })();
+  for (let d = path.resolve(real); ; d = path.dirname(d)) {
+    if (trusted.has(d)) return true;
+    if (path.dirname(d) === d) return false;
+  }
 }
 
 // ---------------------------------------------------------------- status, repos, account reuse
@@ -732,6 +802,25 @@ export function unprotectedBranches(denyList, branches) {
   return branches.filter((b) => !(denied(`git push origin ${b}`) && denied(`git push -u origin ${b}`)));
 }
 
+/** Names of the skills in an account's config directory (folders with a SKILL.md, symlinks followed), sorted. Read-only. */
+export function installedSkills(cfgDir) {
+  const base = path.join(cfgDir, 'skills');
+  let names = [];
+  try { names = fs.readdirSync(base); } catch { return []; }
+  return names.filter((n) => { try { return fs.statSync(path.join(base, n, 'SKILL.md')).isFile(); } catch { return false; } }).sort();
+}
+
+export const VERDICT_TEXT = {
+  ready: 'Ready: this account can run the manager and worker flow.',
+  notes: 'Ready with notes: the flow works; the notes below are worth a look.',
+  'not-ready': 'Not ready: fix the rows marked with a cross first.',
+};
+/** One verdict for the health items: any failure = not ready, any note = ready with notes. */
+export const verdictOf = (items) => {
+  const state = items.some((i) => i.status === 'fail') ? 'not-ready' : items.some((i) => i.status === 'info') ? 'notes' : 'ready';
+  return { state, text: VERDICT_TEXT[state] };
+};
+
 const execP = (exec, file, args, opts) => new Promise((resolve) => exec(file, args, opts, (e, stdout, stderr) => resolve({ e, stdout: String(stdout || ''), stderr: String(stderr || '') })));
 
 function onPath(bin, pathEnv = process.env.PATH || '') {
@@ -749,10 +838,10 @@ export async function runHealth({ state = readState(), home = os.homedir(), exec
   const account = activeAccount(state);
   const root = rootOf(account, state, home);
   const items = [];
-  const add = (id, label, ok, detail, fix, status = ok ? 'ok' : 'fail') => items.push({ id, label, status, detail, ...(status === 'fail' && fix ? { fix } : {}) });
+  const add = (id, label, ok, detail, fix, status = ok ? 'ok' : 'fail', scope = 'folder') => items.push({ id, label, status, detail, scope, ...(status !== 'ok' && fix ? { fix } : {}) });
   if (!root || !fs.existsSync(root)) {
     add('root', 'Working folder', false, root ? `Missing: ${root}` : 'None chosen.', 'Choose a working folder in Set up.');
-    return { ok: false, root, items };
+    return { ok: false, root, items, verdict: verdictOf(items) };
   }
   const run = 'Run Set up and press Create.';
   add('playbook', 'Manager playbook', fs.existsSync(path.join(root, CLAUDE)), CLAUDE, run);
@@ -777,7 +866,7 @@ export async function runHealth({ state = readState(), home = os.homedir(), exec
   if (fs.existsSync(delegate)) {
     const r = await execP(exec, delegate, ['--check'], { cwd: root, timeout: 20000, env: claudeEnv(account, { ...process.env, PATH: pathEnv }), maxBuffer: 256 * 1024 });
     const line = (r.stderr || r.stdout).split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
-    add('delegate', 'delegate.sh --check passes', !r.e, !r.e ? (r.stdout.split('\n').map((l) => l.trim()).filter(Boolean).pop() || 'Config and rendering are fine.') : line.slice(0, 200) || 'The check failed.', /usage|unknown|not supported/i.test(line) ? 'This copy of delegate.sh is older than the wizard. Set up again to update it.' : 'Fix what it reports, then check again.');
+    add('delegate', 'delegate.sh --check passes', !r.e, !r.e ? (r.stdout.split('\n').map((l) => l.trim()).filter(Boolean).pop() || 'Config and rendering are fine.') : line.slice(0, 200) || 'The check failed.', /usage|unknown|not supported/i.test(line) ? 'This delegate.sh looks older than the template, and Set up leaves an existing copy alone. Compare it with the template\'s .claude/scripts/delegate.sh, merge by hand, or ask the manager to merge.' : 'Fix what it reports, then check again.');
   } else add('delegate', 'delegate.sh --check passes', false, 'delegate.sh is missing.', run);
   // Workers only nest under their manager when delegate.sh records links where Dekki reads them (links.js).
   if (fs.existsSync(delegate)) {
@@ -795,8 +884,21 @@ export async function runHealth({ state = readState(), home = os.homedir(), exec
     const open = unprotectedBranches(deny?.permissions?.deny, Array.isArray(c.protectedBranches) ? c.protectedBranches : DEFAULT_BRANCHES);
     add('deny', 'Deny rules block pushes to protected branches', open.length === 0, open.length ? `Not blocked: ${open.join(', ')}` : (Array.isArray(c.protectedBranches) ? c.protectedBranches : DEFAULT_BRANCHES).join(', '), 'Run delegate.sh --check to render the rules again.');
   }
-  const skill = fs.existsSync(path.join(configDirOf(account, home), 'skills', 'unslop', 'SKILL.md'));
-  add('unslop', 'unslop skill (optional)', skill, skill ? 'Installed.' : 'Not installed. Optional: it cleans up wording in reports and docs.', null, skill ? 'ok' : 'info');
-  add('trust', 'Folders trusted once (not checked)', true, 'The deck does not read Claude\'s trust state. Claude refuses to start a worker in a folder you have not trusted: run `claude` once in the docs folder and in each project folder, accept the trust prompt, then /exit.', null, 'info');
-  return { ok: items.every((i) => i.status !== 'fail'), root, items };
+  // Account-level rows: read-only, they look in this account's config directory and copy nothing into it.
+  const cfgDir = configDirOf(account, home);
+  const acct = (id, label, ok, detail, fix, status) => add(id, label, ok, detail, fix, status, 'account');
+  const skills = installedSkills(cfgDir);
+  acct('skills', 'Skills in this account', skills.length > 0, skills.length ? `${skills.length} installed: ${skills.slice(0, 6).join(', ')}${skills.length > 6 ? ', ...' : ''}.${skills.includes('unslop') ? '' : ' The optional unslop skill is not installed.'}` : 'None installed in this account. A new account starts empty.', 'Optional: install the skills you rely on in this account yourself. Dekki copies nothing into it.', skills.length ? 'ok' : 'info');
+  const hasSettings = fs.existsSync(path.join(cfgDir, 'settings.json'));
+  acct('settings', 'Global settings.json in this account', hasSettings, hasSettings ? 'Present.' : 'No settings.json in this account\'s config directory, so it has Claude\'s defaults. Workers still use the folder\'s own deny rules.', 'Optional: create one by hand if you want global permissions or hooks for this account.', hasSettings ? 'ok' : 'info');
+  const trusted = readTrusted(account, home);
+  if (trusted.state === 'unreadable') acct('trust', 'Folders trusted by this account', true, 'Could not read this account\'s Claude config file, so folder trust is not checked.', 'Claude refuses to start a worker in a folder you have not trusted: run `claude` once in the working folder, the docs folder and each project, accept the prompt, then /exit.', 'info');
+  else {
+    const t = trustTargets(root, docsOk ? c.docsDir : null, account, home);
+    const need = [{ name: 'working folder', path: root }, ...t.dirs.filter((d) => d.kind === 'project' || docsOk).map((d) => ({ name: d.kind === 'docs' ? 'docs folder' : d.name, path: d.path }))];
+    const missing = trusted.state === 'ok' ? need.filter((d) => !isTrusted(d.path, trusted.dirs)) : need;
+    const rootMissing = missing.some((d) => d.path === root);
+    acct('trust', 'Folders trusted by this account', missing.length === 0, missing.length ? `Not trusted yet: ${missing.slice(0, 4).map((d) => d.name).join(', ')}${missing.length > 4 ? `, and ${missing.length - 4} more` : ''}.` : `Trusted: working folder${need.length > 1 ? `, docs folder and projects (${need.length - 1})` : ''}.`, `Run once, accept the trust prompt, then /exit: ${trustCommand(missing[0]?.path ?? root, account, home)}`, missing.length === 0 ? 'ok' : rootMissing ? 'fail' : 'info');
+  }
+  return { ok: items.every((i) => i.status !== 'fail'), root, items, verdict: verdictOf(items) };
 }

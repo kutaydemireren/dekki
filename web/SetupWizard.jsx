@@ -8,8 +8,10 @@ import { STEPS, PREF_ROWS, initialForm, buildRequest, isDirty, addBranches, remo
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => ({})) }));
 const get = (url) => fetch(url).then((r) => r.json());
 
-function HealthList({ items }) {
+function HealthList({ items, verdict }) {
   return (
+    <>
+    {verdict && <div className={`wiz-verdict v-${verdict.state}`} role="status">{verdict.text}</div>}
     <ul className="wiz-health" aria-label="Health check">
       {items.map((i) => {
         const m = healthMark(i);
@@ -19,12 +21,13 @@ function HealthList({ items }) {
             <span className="wiz-hb">
               <span className="wiz-hl">{i.label}{i.status !== 'ok' && <span className="sr-only"> ({i.status === 'info' ? 'note' : 'problem'})</span>}</span>
               {i.detail && <span className="wiz-hd">{i.detail}</span>}
-              {i.status === 'fail' && i.fix && <span className="wiz-fix">Fix: {i.fix}</span>}
+              {i.status !== 'ok' && i.fix && <span className={i.status === 'fail' ? 'wiz-fix' : 'wiz-hd'}>{i.status === 'fail' ? 'Fix' : 'Next'}: {i.fix}</span>}
             </span>
           </li>
         );
       })}
     </ul>
+    </>
   );
 }
 
@@ -187,8 +190,7 @@ export default function SetupWizard({ mode = 'setup', onClose, onChanged, onSetu
           <button type="button" className="primary" onClick={onClose}>Close</button>
         </>
       )}>
-        {health ? <HealthList items={health.items} /> : !err && <div className="hint">Checking…</div>}
-        {health && health.ok && <div className="ok">Everything needed is in place.</div>}
+        {health ? <HealthList items={health.items} verdict={health.verdict} /> : !err && <div className="hint">Checking…</div>}
         {err && <div className="err">{err}</div>}
       </Dialog>
     );
@@ -227,6 +229,14 @@ export default function SetupWizard({ mode = 'setup', onClose, onChanged, onSetu
         <code>{fileName(f, pv.docsDir)}</code>
         <span className={`chip ${l.tone}`}>{l.text}</span>
         {f.note && f.action !== 'create' && <span className="wiz-fn">{f.note}</span>}
+        {f.diff && (
+          <details className="wiz-diff">
+            <summary>What the template would change</summary>
+            <pre aria-label={`Differences in ${f.path}`}>{f.diff.text}{f.diff.more ? `\n... ${f.diff.more} more lines` : ''}</pre>
+            <div className="hint">- is your file, + is the template. To see all of it, run:</div>
+            <CopyBox text={f.diff.command} label="Diff command" className="wiz-copy-line" />
+          </details>
+        )}
       </li>
     );
   };
@@ -405,7 +415,7 @@ export default function SetupWizard({ mode = 'setup', onClose, onChanged, onSetu
           <>
             <div className="ok wiz-result">{resultLines(result).join('\n')}</div>
             <TrustBlock trust={result.trust} />
-            {health ? <HealthList items={health.items} /> : <div className="hint">Checking…</div>}
+            {health ? <HealthList items={health.items} verdict={health.verdict} /> : <div className="hint">Checking…</div>}
             {health && !health.ok && <div className="hint">Fix what is marked, then press Check again.</div>}
             <div className="hint">{BASELINE_NOTE.text} <a href={BASELINE_NOTE.href} target="_blank" rel="noopener noreferrer">{BASELINE_NOTE.linkText}</a></div>
           </>

@@ -17,7 +17,9 @@ A review screen then lists what would be created, left alone, outdated or modifi
 
 ## What it writes
 
-A manager playbook and the delegate scripts go into the working folder, along with deny rules for risky git commands and the docs layout. The wizard never overwrites a file, and it never edits an existing `CLAUDE.md` unless you tick the box for it. It finishes with a health check and tells you which folders to trust once.
+A manager playbook and the delegate scripts go into the working folder, along with deny rules for risky git commands and the docs layout. The wizard never overwrites a file, and it never edits an existing `CLAUDE.md` unless you tick the box for it. It finishes with a health check and tells you which folders to trust once. The health check also looks at the Claude account you are using (its skills, its global settings, and whether it has trusted the working folder) and ends with Ready, Ready with notes or Not ready. A new account starts empty: the wizard reports what is missing but copies nothing into the account's config directory.
+
+When a file in the working folder differs from the template (you edited it, or it predates the manifest), the review screen shows a short diff and the `diff` command to run yourself. The file is never changed. For a `delegate.sh` that is older than the template, compare it, merge by hand, or ask the manager to merge.
 
 What each file is for, and how reruns and newer versions behave, is in [How I work with agents](APPROACH.md).
 
