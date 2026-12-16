@@ -61,6 +61,8 @@ Dekki shows one Claude account at a time. Each extra account has its own Claude 
 
 3. Reload the deck. Once a second account exists, an account menu appears in the sidebar. With one account, nothing about accounts shows there.
 
+4. Open Check setup for that account. A new account starts empty: no skills, no global settings, and no trusted folders. The check reports each of these and ends with Ready, Ready with notes or Not ready, with one next step per row. It only reads the account's config directory and copies nothing into it.
+
 The home screen always has a small account button at the right end of the shortcut hints, and the command palette has an Accounts action. With one account they show these steps. With two or more they switch accounts, and still offer the steps under a collapsed "Add another account" row in case you want a third. Switching reloads the page. Claude asks you to trust each folder once per account, so the first agent you start in a folder with a new account may need that step.
 
 ## Under the hood

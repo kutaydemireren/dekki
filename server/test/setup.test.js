@@ -469,6 +469,46 @@ test('never overwrites: an old scaffold is "outdated" and flagged, every file ke
   assert.equal(man.files['.claude/scripts/delegate.sh'], undefined, 'a flagged file is not recorded as ours');
 });
 
+test('a flagged file shows a short diff against the template plus the exact command, and is never touched', () => {
+  const { root, docs } = pair();
+  fs.mkdirSync(path.join(root, '.claude/scripts'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# mine\n');
+  const old = '#!/bin/sh\necho old\n';
+  fs.writeFileSync(path.join(root, '.claude/scripts/delegate.sh'), old, { mode: 0o755 });
+  const before = fs.readdirSync(root, { recursive: true }).sort().join(',');
+  const pv = S.previewSetup(answers(docs), ctx(root));
+  const e = fileEntry(pv, '.claude/scripts/delegate.sh');
+  assert.equal(e.action, 'flag');
+  assert.ok(e.diff.text.startsWith('-') || e.diff.text.includes('\n-'), 'the file\'s own lines are marked with -');
+  assert.ok(e.diff.text.includes('-echo old'));
+  assert.ok(/^\+/m.test(e.diff.text), 'the template lines are marked with +');
+  assert.equal(e.diff.command, `diff -u "${path.join(root, '.claude/scripts/delegate.sh')}" "${path.join(FIXTURE, '.claude/scripts/delegate.sh')}"`);
+  assert.equal(fileEntry(pv, 'CLAUDE.md').diff, undefined, 'CLAUDE.md keeps its CLAUDE.md.new flow');
+  assert.equal(fileEntry(pv, '.claude/docs-templates/START-HERE.md').diff, undefined, 'a new file has no diff');
+  S.applySetup(answers(docs), ctx(root));
+  assert.equal(read(root, '.claude/scripts/delegate.sh'), old);
+  assert.ok(!fs.existsSync(path.join(root, '.claude/scripts/delegate.sh.new')), 'no .new copies for scripts');
+  assert.ok(!fs.existsSync(path.join(root, '.claude/scripts/delegate.sh.tmp')));
+  assert.ok(!fs.readdirSync(path.join(root, '.claude/scripts')).some((n) => n !== 'delegate.sh' && n.includes('delegate.sh')), 'no copy next to it');
+  // GET /api/setup carries it too, and an edited installed file (with a manifest) is flagged the same way
+  fs.appendFileSync(path.join(root, '.claude/scripts/delegate.sh'), 'echo mine\n');
+  const e2 = fileEntry(S.previewSetup(answers(docs), ctx(root)), '.claude/scripts/delegate.sh');
+  assert.equal(e2.state, 'outdated');
+  assert.ok(e2.diff.text.includes('-echo mine'));
+});
+
+test('lineDiff: hunks with context, equal texts give null, long diffs are cut with a count', () => {
+  assert.equal(S.lineDiff('a\nb\n', 'a\nb\n'), null);
+  const a = Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n');
+  const b = a.replace('l3\n', 'L3\n').replace('l25\n', 'L25\n');
+  const d = S.lineDiff(a, b, { context: 1 });
+  assert.deepEqual(d.text.split('\n'), [' l2', '-l3', '+L3', ' l4', '@@', ' l24', '-l25', '+L25', ' l26']);
+  const big = S.lineDiff('x', Array.from({ length: 100 }, (_, i) => `n${i}`).join('\n'), { max: 10 });
+  assert.equal(big.text.split('\n').length, 10);
+  assert.equal(big.more, 91);
+  assert.equal(S.lineDiff('x\n'.repeat(3000), 'y\n'.repeat(3000)), null, 'too big to compare');
+});
+
 test('a real old scaffold (root.js scaffold of any template) is never overwritten by the wizard', () => {
   const { root, docs } = pair();
   const oldTpl = dir('oldtpl');
@@ -711,6 +751,9 @@ test('listRepos caps a huge folder', () => {
 const okExec = (out = 'ok: fine\n') => (file, args, opts, cb) => cb(null, out, '');
 const badExec = (msg) => (file, args, opts, cb) => cb(Object.assign(new Error('x'), { code: 1 }), '', msg);
 
+/** The default account's global config file in a temp home, with these folders accepted. */
+const trustIn = (h, dirs) => fs.writeFileSync(path.join(h, '.claude.json'), JSON.stringify({ projects: Object.fromEntries(dirs.map((d) => [d, { hasTrustDialogAccepted: true }])) }));
+
 async function healthyRoot(extra = {}) {
   const { root, docs } = pair();
   assert.equal(S.applySetup(answers(docs), ctx(root)).ok, true);
@@ -718,16 +761,21 @@ async function healthyRoot(extra = {}) {
   fs.copyFileSync(path.join(root, '.claude/scripts/worker-deny.json'), path.join(root, '.claude/worker-settings.json'));
   const bin = dir('bin');
   fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  trustIn(home, [root, docs]);
   return { root, docs, bin, ctx: { ...ctx(root), exec: okExec(), pathEnv: bin, ...extra } };
 }
 const item = (h, id) => h.items.find((i) => i.id === id);
 
-test('health: all green on a set-up folder, unslop is only an info', async () => {
+test('health: all green on a set-up folder; no skills or global settings are only notes', async () => {
   const h = await healthyRoot();
   const r = await S.runHealth(h.ctx);
   assert.equal(r.ok, true, JSON.stringify(r.items.filter((i) => i.status === 'fail')));
-  assert.deepEqual(r.items.map((i) => i.id), ['playbook', 'scripts', 'config', 'docs', 'claude', 'delegate', 'links', 'deny', 'unslop', 'trust']);
-  assert.equal(item(r, 'unslop').status, 'info');
+  assert.deepEqual(r.items.map((i) => i.id), ['playbook', 'scripts', 'config', 'docs', 'claude', 'delegate', 'links', 'deny', 'skills', 'settings', 'trust']);
+  assert.equal(item(r, 'skills').status, 'info');
+  assert.equal(item(r, 'settings').status, 'info');
+  assert.equal(item(r, 'trust').status, 'ok');
+  assert.equal(r.verdict.state, 'notes');
+  assert.ok(item(r, 'skills').fix, 'a note carries its next step');
   assert.match(item(r, 'delegate').detail, /ok: fine/);
   assert.equal(item(r, 'deny').status, 'ok');
 });
@@ -735,6 +783,7 @@ test('health: all green on a set-up folder, unslop is only an info', async () =>
 test('health runs delegate.sh --check for real with execFile (fixture script), in the working folder', async () => {
   const { root, docs } = pair();
   S.applySetup(answers(docs), ctx(root));
+  trustIn(home, [root, docs]);
   const bin = dir('bin');
   fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   const r = await S.runHealth({ ...ctx(root), pathEnv: `${bin}${path.delimiter}${process.env.PATH}` });
@@ -743,14 +792,51 @@ test('health runs delegate.sh --check for real with execFile (fixture script), i
   assert.equal(r.ok, true);
 });
 
-test('health: skill present is ok', async () => {
+test('health: skills and global settings in the account config dir; ready when nothing is missing; nothing is written there', async () => {
   const cfg = dir('cfg');
-  fs.mkdirSync(path.join(cfg, 'skills/unslop'), { recursive: true });
-  fs.writeFileSync(path.join(cfg, 'skills/unslop/SKILL.md'), '');
+  for (const n of ['unslop', 'other']) { fs.mkdirSync(path.join(cfg, 'skills', n), { recursive: true }); fs.writeFileSync(path.join(cfg, 'skills', n, 'SKILL.md'), ''); }
+  fs.mkdirSync(path.join(cfg, 'skills', 'empty')); // no SKILL.md: not a skill
+  fs.writeFileSync(path.join(cfg, 'settings.json'), '{}');
   const h = await healthyRoot();
+  trustIn(cfg, [h.root, h.docs]); // a non-default account keeps its trust file in its own config dir
   const state = { ...h.ctx.state, accounts: [{ id: 'x', label: 'X', configDir: cfg, root: h.root }], activeAccount: 'x' };
+  const before = fs.readdirSync(cfg, { recursive: true }).sort().join(',');
   const r = await S.runHealth({ ...h.ctx, state });
-  assert.equal(item(r, 'unslop').status, 'ok');
+  assert.equal(item(r, 'skills').status, 'ok');
+  assert.match(item(r, 'skills').detail, /^2 installed: other, unslop\.$/);
+  assert.equal(item(r, 'settings').status, 'ok');
+  assert.equal(item(r, 'trust').status, 'ok');
+  assert.deepEqual(r.verdict, { state: 'ready', text: S.VERDICT_TEXT.ready });
+  assert.equal(fs.readdirSync(cfg, { recursive: true }).sort().join(','), before, 'the config dir was only read');
+});
+
+test('health: a fresh account starts empty: not ready until the working folder is trusted, with the exact command', async () => {
+  const cfg = dir('fresh');
+  const h = await healthyRoot();
+  const state = { ...h.ctx.state, accounts: [{ id: 'f', label: 'Fresh', configDir: cfg, root: h.root }], activeAccount: 'f' };
+  const r = await S.runHealth({ ...h.ctx, state });
+  assert.equal(item(r, 'skills').status, 'info');
+  assert.match(item(r, 'skills').detail, /None installed/);
+  assert.equal(item(r, 'settings').status, 'info');
+  assert.equal(item(r, 'trust').status, 'fail');
+  assert.match(item(r, 'trust').detail, /working folder, docs folder/);
+  assert.ok(item(r, 'trust').fix.includes(`cd "${h.root}" && CLAUDE_CONFIG_DIR="${cfg}" claude`));
+  assert.equal(r.ok, false);
+  assert.equal(r.verdict.state, 'not-ready');
+  assert.deepEqual(fs.readdirSync(cfg), [], 'nothing was written into the new account');
+  // a parent folder that was trusted covers the working folder; the docs folder is then the only note
+  trustIn(cfg, [path.dirname(h.root)]);
+  const r2 = await S.runHealth({ ...h.ctx, state });
+  assert.equal(item(r2, 'trust').status, 'ok');
+});
+
+test('health: an unreadable Claude config file is a note, never a failure', async () => {
+  const h = await healthyRoot();
+  fs.writeFileSync(path.join(home, '.claude.json'), '{not json');
+  assert.equal(item(await S.runHealth(h.ctx), 'trust').status, 'info');
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: [] }));
+  assert.equal(item(await S.runHealth(h.ctx), 'trust').status, 'info');
+  trustIn(home, [h.root, h.docs]);
 });
 
 test('health failures come with a one-line fix', async () => {
@@ -765,7 +851,8 @@ test('health failures come with a one-line fix', async () => {
     assert.ok(item(r, id).fix && !item(r, id).fix.includes('\n'), `${id} has a one-line fix`);
   }
   assert.match(item(r, 'scripts').fix, /chmod \+x \.claude\/scripts\/delegate\.sh/);
-  assert.match(item(r, 'delegate').fix, /older than the wizard/);
+  assert.match(item(r, 'delegate').fix, /Set up leaves an existing copy alone.*merge by hand, or ask the manager to merge/);
+  assert.doesNotMatch(item(r, 'delegate').fix, /Set up again to update/);
 });
 
 test('health: config problems, missing script, missing or weak deny rules, no root', async () => {

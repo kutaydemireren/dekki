@@ -167,20 +167,20 @@ test('trust: dq escapes what a double-quoted shell word needs', () => {
   assert.equal(t.dirs[0].command, 'cd "/tmp/d \\"1\\"" && claude');
 });
 
-test('trust: the health check adds a non-failing note and never reads the Claude global config', async () => {
+test('trust: the health check reads only the accepted folders from the account config file and never leaks the rest', async () => {
   const { root, docs } = pair();
   assert.equal(S.applySetup({ docsDir: docs }, ctx(root)).ok, true);
   const bin = dir('bin');
   fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-  // a canary global config in the temp HOME: its content must not influence or appear in the result
-  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'canary@example.invalid' }, projects: { [root]: { hasTrustDialogAccepted: true } } }));
+  // a canary in the temp HOME's global config: only the accepted folders may influence the result
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'canary@example.invalid' }, projects: { [root]: { hasTrustDialogAccepted: true }, [docs]: { hasTrustDialogAccepted: false } } }));
   const r = await S.runHealth({ state: stateFor(root), home, exec: (f, a, o, cb) => cb(null, 'ok: fine\n', ''), pathEnv: bin });
   const t = r.items.find((i) => i.id === 'trust');
-  assert.equal(t.status, 'info');
-  assert.equal(t.fix, undefined);
-  assert.match(t.detail, /run `claude` once in the docs folder and in each project folder/);
+  assert.equal(t.status, 'info', 'the working folder is trusted, the docs folder is not: a note');
+  assert.match(t.detail, /Not trusted yet: docs folder/);
+  assert.ok(t.fix.includes(`cd "${docs}" && claude`));
   assert.ok(!JSON.stringify(r).includes('canary'));
   assert.equal(r.ok, true, 'a note never fails the check');
-  const src = fs.readFileSync(path.join(HERE, '..', 'setup.js'), 'utf8');
-  assert.doesNotMatch(src, /\.claude\.json|hasTrustDialogAccepted/, 'server/setup.js never touches the global config');
+  assert.deepEqual(S.readTrusted(null, home), { state: 'ok', dirs: new Set([root]) });
+  assert.deepEqual(S.readTrusted({ configDir: dir('nofile') }, home), { state: 'missing' });
 });

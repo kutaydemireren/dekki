@@ -38,7 +38,7 @@ The manager folder's own `CLAUDE.md` is the playbook the manager follows. The wi
 Some things belong to the working folder and some to the Claude account, and they are easy to mix up.
 
 - **Per working folder**, shared by any account that works in it: the playbook `CLAUDE.md`, `.claude/scripts`, the `delegate` skill, `.claude/settings.local.json`, and `.claude/harness.json` (docs folder, protected branches, your preferences, per-project commands and sensitive paths). `harness.json` is gitignored.
-- **Per Claude account**, in the Claude config directory (`~/.claude` by default): installed skills such as the optional unslop skill, global settings and Claude's own memory. A second account has its own config directory, so a skill installed for one is not there for the other, and Claude's memory does not carry over. The wizard copies none of this.
+- **Per Claude account**, in the Claude config directory (`~/.claude` by default): installed skills such as the optional unslop skill, global settings and Claude's own memory. A second account has its own config directory, so a skill installed for one is not there for the other, and Claude's memory does not carry over. The wizard copies none of this; its health check only reads it and reports what is missing.
 - **Per project**: the docs folder `<docs>/<project>/` and that project's entry in `harness.json`.
 
 Dekki never reads your docs folder for another account. Each account gets its own.
