@@ -124,7 +124,7 @@ export default function App() {
   const [showPrompts, setShowPrompts] = useState(false);
   const [showSkills, setShowSkills] = useState(false);
   const [treeMenu, setTreeMenu] = useState(null);
-  const unread = useUnread(agents, selectedId);
+  const { unread, markUnread } = useUnread(agents, selectedId);
 
   // Drafts: chats created here that nobody has sent a prompt to yet. Leaving one discards it (the server
   // re-checks that it is really empty before `claude rm`), so empty sessions never pile up in claude agents.
@@ -264,6 +264,7 @@ export default function App() {
     { id: 'new', label: 'New agent', keys: `${MOD}N`, run: () => setCreating(true) },
     { id: 'setup', label: 'Set up', keywords: 'wizard manager folder docs preferences first time', run: () => setWizard('setup') },
     { id: 'check-setup', label: 'Check setup', keywords: 'health check wizard manager folder', run: () => setWizard('check') },
+    ...(selected ? [{ id: 'unread', label: unread.has(selected.id) ? 'Mark as read' : 'Mark as unread', keywords: 'dot flag later', run: () => markUnread(selected.id, !unread.has(selected.id)) }] : []),
     { id: 'next', label: 'Next agent that needs you', keys: `${MOD}J`, disabled: !nextNeedingId(agents, prefs, selectedId), run: goNext },
     { id: 'prompts', label: 'Saved prompts', run: () => { setShowPrompts(true); setShowSkills(false); } },
     { id: 'skills', label: 'Skill usage', run: () => { setShowSkills(true); setShowPrompts(false); } },
@@ -312,6 +313,7 @@ export default function App() {
             { label: prefs.pinned.includes(menu.agent.id) ? 'Unpin' : 'Pin', onClick: () => toggle('pin', menu.agent.id, !prefs.pinned.includes(menu.agent.id)) },
             { label: prefs.archived.includes(menu.agent.id) ? 'Unarchive' : 'Archive (hide in the deck)', onClick: () => toggle('archive', menu.agent.id, !prefs.archived.includes(menu.agent.id)) },
             { label: menu.agent.mine === false ? 'Show in my list' : 'Move to Other agents', onClick: () => toggle('mine', menu.agent.id, menu.agent.mine === false) },
+            { label: unread.has(menu.agent.id) ? 'Mark as read' : 'Mark as unread', onClick: () => markUnread(menu.agent.id, !unread.has(menu.agent.id)) },
             { label: 'Rename', onClick: () => setRenaming(menu.agent) },
             { label: 'Stop', disabled: !alive(menu.agent), onClick: () => stopAgent(menu.agent) },
             { label: 'Delete', danger: true, onClick: () => { forgetDelete(menu.agent.id); setDeleting(menu.agent); } },
