@@ -4,7 +4,8 @@ import { demoAgents, demoHistory } from '../demo.js';
 import { groupAgents, nest } from '../../web/groups.js';
 
 const ROOT = '/tmp/demo-root';
-const NOW = Date.now();
+// Fixed local noon: "Done today" is relative to local midnight, so the real clock made this test fail early in the day.
+const NOW = new Date(2026, 0, 15, 12, 0, 0).getTime();
 
 test('demo agents cover every state and nest workers under their manager', () => {
   const agents = demoAgents(ROOT, { names: {} }, NOW);
