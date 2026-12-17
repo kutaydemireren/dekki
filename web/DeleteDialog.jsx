@@ -89,14 +89,14 @@ export default function DeleteDialog({ agent, workers = [], onClose, onDeleted, 
                   <input type="checkbox" checked={alsoWorkers} onChange={(e) => setAlsoWorkers(e.target.checked)} />
                   <b>Also delete its workers</b>{plan ? ` (${selectedCount} of ${plan.length} selected)` : ' (checking…)'}
                 </label>
-                {alsoWorkers && plan && plan.map((p) => (
+                {alsoWorkers && plan && <div className="workers-list">{plan.map((p) => (
                   <label key={p.id} className={`inline worker-row${p.disabled ? ' disabled' : ''}`}>
                     <input type="checkbox" disabled={p.disabled} checked={picked.has(p.id) && !p.disabled} onChange={() => togglePick(p.id)} />
                     <span className="worker-name">{p.name}</span>
                     <span className="worker-state">{p.state}</span>
                     {p.reason && <span className="worker-reason">{p.reason}</span>}
                   </label>
-                ))}
+                ))}</div>}
                 {alsoWorkers && plan && <div className="worker-note">Workers that are running, waiting for you, or have uncommitted changes are not ticked. Their work is never discarded from here; if Claude finds unpushed commits it keeps that worker and says so.</div>}
                 {!alsoWorkers && <div className="worker-note">The workers stay in the list, no longer under a manager.</div>}
               </div>
