@@ -330,11 +330,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         p.standardOutput = log; p.standardError = log; p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch { return fail("Could not start node.", "\(error)") }
         server = p
-        // start.js may run npm install and npm run build first (after a pull): allow up to 10 min, the window keeps showing "Starting Dekki…".
+        // start.js may run npm ci and npm run build first (after a pull): allow up to 10 min, the window keeps showing "Starting Dekki…".
         for i in 0..<1200 {
             if healthy() { load(); return }
             if !p.isRunning { return fail("Server exited (status \(p.terminationStatus)).", logTail()) }
-            if i == 20 { DispatchQueue.main.async { self.showMessage("Starting Dekki…", detail: "Updating after a pull (npm install, build). This can take a minute or two.\nLog: \(logURL.path)") } }
+            if i == 20 { DispatchQueue.main.async { self.showMessage("Starting Dekki…", detail: "Updating after a pull (npm ci, build). This can take a minute or two.\nLog: \(logURL.path)") } }
             Thread.sleep(forTimeInterval: 0.5)
         }
         fail("Server did not answer within 10 min.", logTail())
