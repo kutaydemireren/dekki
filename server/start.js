@@ -1,4 +1,4 @@
-// `npm start` and the Mac app: bring a stale checkout up to date (npm install, npm run build), then serve.
+// `npm start` and the Mac app: bring a stale checkout up to date (npm ci, npm run build), then serve.
 // DEKKI_AUTO_BUILD=0 turns the check off.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

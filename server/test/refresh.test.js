@@ -41,13 +41,13 @@ test('distStale: missing dist, newer web file, newer config, fresh', () => {
   assert.equal(distStale(root), true);
 });
 
-test('refreshCheckout runs install then build when both are stale, and marks them fresh', () => {
+test('refreshCheckout runs ci then build when both are stale, and marks them fresh', () => {
   const { root, w } = checkout();
   w('web/index.html', 100); w('package.json', 100); w('package-lock.json', 100);
   const calls = [];
   const run = (_r, args) => { calls.push(args.join(' ')); if (args[0] === 'run') w('dist/index.html', 0); else w('node_modules/.package-lock.json', 200); };
   refreshCheckout(root, { env: {}, run, log: quiet });
-  assert.deepEqual(calls, ['install', 'run build']);
+  assert.deepEqual(calls, ['ci', 'run build']);
   assert.equal(depsStale(root), false);
   assert.equal(distStale(root), false);
   calls.length = 0;
@@ -83,7 +83,7 @@ test('failed install skips the build', () => {
   w('node_modules/.package-lock.json', 50);
   const calls = [];
   refreshCheckout(root, { env: {}, run: (_r, a) => { calls.push(a[0]); throw new Error('x'); }, log: quiet });
-  assert.deepEqual(calls, ['install']);
+  assert.deepEqual(calls, ['ci']);
 });
 
 test('DEKKI_AUTO_BUILD=0 and a checkout without web/ do nothing', () => {

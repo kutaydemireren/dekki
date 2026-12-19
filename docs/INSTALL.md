@@ -67,7 +67,7 @@ All optional, all environment variables.
 | `DEKKI_PROMPTS` | Folder for saved prompts (default `~/.dekki/prompts`, created when you save the first prompt; point it at any folder, for example a notes vault) |
 | `DEKKI_NOTIFY=0` | No macOS notification banners |
 | `DEKKI_DEMO=1` | Demo mode |
-| `DEKKI_AUTO_BUILD=0` | Do not run `npm install` or `npm run build` at start when the checkout is stale |
+| `DEKKI_AUTO_BUILD=0` | Do not run `npm ci` or `npm run build` at start when the checkout is stale |
 
 ## Updating
 

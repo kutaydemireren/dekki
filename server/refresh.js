@@ -41,7 +41,7 @@ function npm(root, args) {
   execFileSync('npm', args, { cwd: root, env, stdio: 'inherit' });
 }
 
-// Install and build when stale. A failure keeps an older dist usable (warns); with no dist it throws the real error.
+// Clean-install (npm ci, which never rewrites the lockfile) and build when stale. A failure keeps an older dist usable (warns); with no dist it throws the real error.
 export function refreshCheckout(root, { env = process.env, run = npm, log = console, hasSource } = {}) {
   if (env.DEKKI_AUTO_BUILD === '0') return { skipped: true };
   const source = hasSource ?? fs.existsSync(path.join(root, 'web', 'index.html'));
@@ -49,8 +49,8 @@ export function refreshCheckout(root, { env = process.env, run = npm, log = cons
   const done = [];
   let failure = null;
   if (depsStale(root)) {
-    log.log('Dependencies changed: running npm install…');
-    try { run(root, ['install']); touch(path.join(root, 'node_modules', '.package-lock.json')); done.push('install'); } catch (e) { failure = e; }
+    log.log('Dependencies changed: running npm ci…');
+    try { run(root, ['ci']); touch(path.join(root, 'node_modules', '.package-lock.json')); done.push('ci'); } catch (e) { failure = e; }
   }
   if (!failure && distStale(root)) {
     log.log('Page changed: running npm run build…');
@@ -58,7 +58,7 @@ export function refreshCheckout(root, { env = process.env, run = npm, log = cons
   }
   if (failure) {
     if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) throw failure;
-    log.warn(`Warning: could not update this checkout (${failure.message}). Starting with the older built page. Run "npm install && npm run build" to see the error.`);
+    log.warn(`Warning: could not update this checkout (${failure.message}). Starting with the older built page. Run "npm ci && npm run build" to see the error. If package.json and package-lock.json are out of sync, npm ci fails: run "npm install" once and commit or discard the lockfile change.`);
     return { done, failed: true };
   }
   return { done };
