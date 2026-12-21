@@ -2,7 +2,7 @@
 import { listAgents } from './agents.js';
 import { isAgentId } from './claude.js';
 import { readState, setMember, setName, setArchived, setPinned } from './state.js';
-import { publicAccounts, setActiveAccount, activeRoot } from './accounts.js';
+import { publicAccounts, setActiveAccount, activeRoot, activeAccount } from './accounts.js';
 import { rootConfig, setRoot, pickFolder, setupActiveRoot } from './root.js';
 import { setupStatus, previewSetup, applySetup, runHealth } from './setup.js';
 import { demoEnabled } from './demo.js';
@@ -18,6 +18,7 @@ import { getIcon } from './icons.js';
 import { saveUpload } from './uploads.js';
 import { resumeAgent } from './resume.js';
 import { removeCheck, removeAgent, stopAgent, discardDraft } from './remove.js';
+import { startDeleteJob, listJobs, dismissJob } from './delete-jobs.js';
 import { listPrompts, savePrompt, movePrompt, makeFolder, trashPrompt, revealPrompt, revealTrash, startImprover, PromptError, MAX_BYTES } from './prompts.js';
 
 function json(res, status, body) {
@@ -223,6 +224,28 @@ export function apiRoutes() {
     }
     if (req.method === 'GET' && p === '/api/skills') {
       json(res, 200, skillAggregate({ project: url.searchParams.get('project') || '', root: activeRoot() || '' }));
+      return true;
+    }
+    // Delete jobs (server/delete-jobs.js): GET lists every account's jobs; POST {id, name, steps:[{id,name}], discard} starts one in
+    // the active account; DELETE /:jobId forgets a finished one.
+    if (p === '/api/delete-jobs' && req.method === 'GET') {
+      json(res, 200, { active: publicAccounts().active, jobs: listJobs() });
+      return true;
+    }
+    if (p === '/api/delete-jobs' && req.method === 'POST') {
+      try {
+        const b = await readJson(req);
+        if (!isAgentId(b.id) || (b.steps || []).some((s) => !isAgentId(s?.id))) return json(res, 400, { error: 'bad agent id' }), true;
+        const r = startDeleteJob({ account: activeAccount(), agent: { id: b.id, name: String(b.name ?? b.id) }, steps: (b.steps || []).map((s) => ({ id: s.id, name: String(s.name ?? s.id) })), discard: b.discard === true });
+        json(res, r.ok ? 200 : r.status, r.ok ? { ok: true, job: r.job } : r);
+      } catch (e) {
+        json(res, 400, { error: e.message });
+      }
+      return true;
+    }
+    const dj = /^\/api\/delete-jobs\/([^/]+)$/.exec(p);
+    if (dj && req.method === 'DELETE') {
+      json(res, 200, { ok: true, dismissed: dismissJob(dj[1]) });
       return true;
     }
     const rc = /^\/api\/agents\/([^/]+)\/remove-check$/.exec(p);

@@ -15,7 +15,7 @@ import SkillsPanel from './SkillsPanel.jsx';
 import NewAgentDialog from './NewAgentDialog.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import DeleteDialog from './DeleteDialog.jsx';
-import { forget as forgetDelete } from './delete-runner.js';
+import { forget as forgetDelete, watchDeletes } from './delete-runner.js';
 import RenameDialog from './RenameDialog.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import PromptsPanel from './PromptsPanel.jsx';
@@ -109,6 +109,8 @@ export default function App() {
     return () => { alive = false; window.removeEventListener('hashchange', applyHash); };
   }, []);
   const [reload, setReload] = useState(0);
+  // Delete jobs run on the server (any account); this mirrors them, so a reload or account switch brings the card back.
+  useEffect(() => watchDeletes({ onDeleted: (id) => { if (id === selectedRef.current) clearSelection(); }, onSettled: () => setReload((n) => n + 1) }), []);
   const [changesSeen, setChangesSeen] = useState(null); // same for the Changes tab
   const [historySeen, setHistorySeen] = useState(null); // the chat whose History tab was opened (kept mounted)
   const [creating, setCreating] = useState(false);
@@ -325,8 +327,6 @@ export default function App() {
           agent={deleting}
           workers={nest(agents).children.get(deleting.id) || []}
           onClose={() => { setDeleting(null); setReload((n) => n + 1); }}
-          onDeleted={(id) => { if (id === selectedRef.current) clearSelection(); }}
-          onSettled={() => setReload((n) => n + 1)}
           onReopen={() => setDeleting(deleting)}
         />
       )}
