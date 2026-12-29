@@ -102,6 +102,7 @@
 /* footer: quiet utility icons */
 .sb-foot { display: flex; align-items: center; gap: 2px; padding: var(--s2) 10px; border-top: 1px solid var(--ln); width: 100%; }
 .sb-foot .spacer { flex: 1; }
+.sb-hint { padding: var(--s2) 10px; border-top: 1px solid var(--ln); font-size: 12px; color: var(--f2); }
 .sidebar .icon-btn.ghost { width: 28px; height: 28px; border-radius: 7px; color: var(--f2); }
 .sidebar .icon-btn.ghost:hover { background: var(--b3); color: var(--f1); }
 .sidebar .icon-btn.ghost.on { color: var(--ac); background: var(--ac-soft); }

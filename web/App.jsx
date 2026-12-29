@@ -43,8 +43,11 @@ export default function App() {
   const { toast, snack, updateSnack } = useToast(); // a button action failed (transient)
   const lostCard = useRef(null); // the sticky "Reconnecting…" card while the deck cannot be reached
   const [notify, setNotify] = useState(true); // server-side macOS notifications (pref in state.json)
-  useEffect(() => { fetch('/api/config').then((r) => r.json()).then((b) => setNotify(b.notify !== false)).catch(() => {}); }, []);
+  const [keepAwake, setKeepAwake] = useState(false); // keep the Mac awake while agents work (pref in state.json)
+  const [onBattery, setOnBattery] = useState(false); // only ever true while keep-awake is on
+  useEffect(() => { fetch('/api/config').then((r) => r.json()).then((b) => { setNotify(b.notify !== false); setKeepAwake(b.keepAwake === true); }).catch(() => {}); }, []);
   const toggleNotify = () => fetch('/api/prefs/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !notify }) }).then((r) => r.json()).then((b) => b.ok && setNotify(b.notify)).catch(() => {});
+  const toggleKeepAwake = () => fetch('/api/prefs/keep-awake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !keepAwake }) }).then((r) => r.json()).then((b) => b.ok && setKeepAwake(b.keepAwake)).catch(() => {});
   // Accounts (server/accounts.js). The switcher shows only with 2+ accounts. A switch reloads the page: every list, history,
   // selection and terminal then starts clean for the new account (the server already closed the old Session terminals).
   const [acct, setAcct] = useState({ active: 'default', accounts: [] });
@@ -197,7 +200,7 @@ export default function App() {
         if (body.account && acctRef.current == null) acctRef.current = body.account;
         if (!stop && body.account && body.account !== acctRef.current) { if (!linkSwitching.current) { location.hash = ''; location.reload(); } return; }
         if (!stop) {
-          setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null);
+          setListAccount(body.account ?? null); setAgents(body.agents); setPrefs({ pinned: body.pinned || [], archived: body.archived || [] }); setError(null); setOnBattery(body.onBattery === true);
           if (lostCard.current != null) { updateSnack(lostCard.current, { status: 'done', title: 'Reconnected', detail: '' }); lostCard.current = null; }
         }
       } catch (e) {
@@ -269,6 +272,7 @@ export default function App() {
     { id: 'prompts', label: 'Saved prompts', run: () => { setShowPrompts(true); setShowSkills(false); } },
     { id: 'skills', label: 'Skill usage', run: () => { setShowSkills(true); setShowPrompts(false); } },
     { id: 'notify', label: `Notifications: turn ${notify ? 'off' : 'on'}`, keywords: 'toggle notifications bell', run: toggleNotify },
+    { id: 'keep-awake', label: `Keep awake while agents work: turn ${keepAwake ? 'off' : 'on'}`, keywords: 'toggle sleep caffeinate battery power', run: toggleKeepAwake },
     { id: 'sidebar', label: 'Toggle sidebar', run: () => window.dispatchEvent(new Event('dekki:toggle-sidebar')) },
     { id: 'filter', label: 'Filter the agent list', keywords: 'search', run: () => setTimeout(() => window.dispatchEvent(new Event('dekki:focus-search')), 0) },
     { id: 'help', label: 'Show shortcuts', keys: '?', run: () => setHelp(true) },
@@ -369,7 +373,7 @@ export default function App() {
         onBrand={clearSelection}
         onNew={() => setCreating(true)}
         error={error}
-        tools={{ showTree, showSkills, showPrompts, notify, onTree: toggleTree, onSkills: toggleSkills, onPrompts: togglePrompts, onNotify: toggleNotify }}
+        tools={{ showTree, showSkills, showPrompts, notify, keepAwake, onBattery, onKeepAwake: toggleKeepAwake, onTree: toggleTree, onSkills: toggleSkills, onPrompts: togglePrompts, onNotify: toggleNotify }}
       >
         <AgentList
           rootKey={rootKey}

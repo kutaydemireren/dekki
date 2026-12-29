@@ -9,6 +9,7 @@ import { demoEnabled } from './demo.js';
 import { closeAttachSessions } from './pty.js';
 import { notifyEnabled, setNotifyPref } from './notify.js';
 import { viewing } from './viewing.js';
+import { keepAwake, keepAwakeEnabled, setKeepAwakePref } from './keep-awake.js';
 import { loadHistory } from './history.js';
 import { listChanges, fileDiff, agentDir, listGroupChanges } from './changes.js';
 import { findTranscript, sessionStats, liveStats, skillAggregate } from './transcript.js';
@@ -51,7 +52,7 @@ export function apiRoutes() {
     if (req.method === 'GET' && p === '/api/agents') {
       try {
         const st = readState();
-        json(res, 200, { agents: await listAgents(), ...prefsOf(st), account: publicAccounts(st).active });
+        json(res, 200, { agents: await listAgents(), ...prefsOf(st), account: publicAccounts(st).active, onBattery: keepAwake.status().onBattery });
       } catch (e) {
         json(res, 502, { error: e.message });
       }
@@ -100,7 +101,7 @@ export function apiRoutes() {
     }
     if (req.method === 'GET' && p === '/api/config') {
       const st = readState();
-      json(res, 200, { ...rootConfig(st), notify: notifyEnabled(st), demo: demoEnabled() });
+      json(res, 200, { ...rootConfig(st), notify: notifyEnabled(st), keepAwake: keepAwakeEnabled(st), demo: demoEnabled() });
       return true;
     }
     // Working folder of the ACTIVE account: POST /root {path} sets it, /root/pick opens the macOS chooser,
@@ -153,6 +154,15 @@ export function apiRoutes() {
       try { body = await readJson(req); } catch (e) { return json(res, 400, { ok: false, error: e.message }), true; }
       if (typeof body.enabled !== 'boolean') return json(res, 400, { ok: false, error: 'enabled must be true or false' }), true;
       json(res, 200, { ok: true, notify: notifyEnabled(setNotifyPref(body.enabled)) });
+      return true;
+    }
+    if (req.method === 'POST' && p === '/api/prefs/keep-awake') {
+      let body;
+      try { body = await readJson(req); } catch (e) { return json(res, 400, { ok: false, error: e.message }), true; }
+      if (typeof body.enabled !== 'boolean') return json(res, 400, { ok: false, error: 'enabled must be true or false' }), true;
+      const saved = setKeepAwakePref(body.enabled);
+      keepAwake.sync(); // take or release now, not at the next poll
+      json(res, 200, { ok: true, keepAwake: keepAwakeEnabled(saved) });
       return true;
     }
     if (req.method === 'POST' && p === '/api/viewing') {
