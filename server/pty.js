@@ -51,7 +51,10 @@ export function handleAttachUpgrade(req, socket, head) {
       let m;
       try { m = JSON.parse(raw.toString()); } catch { return; }
       if (m.type === 'input' && typeof m.data === 'string') term.write(m.data);
-      else if (m.type === 'resize') term.resize(clampSize(m.cols, cols), clampSize(m.rows, rows));
+      else if (m.type === 'resize') {
+        // The process may have exited already (its fd is closed, so resize throws EBADF).
+        try { term.resize(clampSize(m.cols, cols), clampSize(m.rows, rows)); } catch {}
+      }
     });
     live.add(ws);
     const cleanup = () => { live.delete(ws); try { term.kill(); } catch {} };
