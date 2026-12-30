@@ -47,6 +47,14 @@ export const PromptsIcon = (p) => (
   </Icon>
 );
 
+// Keep awake: a cup.
+export const CupIcon = (p) => (
+  <Icon {...p}>
+    <path d="M17 8h1a4 4 0 0 1 0 8h-1" />
+    <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+    <path d="M6 2v2M10 2v2M14 2v2" />
+  </Icon>
+);
 // Notifications: bell, with a slash when off.
 export const BellIcon = ({ off, ...p }) => (
   <Icon {...p}>

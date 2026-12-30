@@ -9,6 +9,7 @@ import { listAgents } from './agents.js';
 import { attention as defaultAttention } from './attention.js';
 import { readState, writeState } from './state.js';
 import { viewing } from './viewing.js';
+import { keepAwake as defaultKeepAwake } from './keep-awake.js';
 import { subscribers as defaultSubscribers } from './appevents.js';
 import { buildHash } from '../web/hash.js';
 import { groupOf } from '../web/groups.js';
@@ -169,7 +170,7 @@ export function step(tracker, agents, { notifier, enabled, isViewing = () => fal
 /** One poll over EVERY account (each with its own env, jobs/ and transcripts via list(account)), one tracker per account:
  *  its own first-poll baseline, so a new account or a switch of the deck's active account never floods. An account whose
  *  config dir is missing is skipped (and re-baselined when it returns); one failing account never blocks the others. */
-export function createTick({ notifier, list = listAgents, isViewing = (id, account) => viewing.isViewing(id, account), accounts = () => listAccounts(), check = validateAccount, enabled = () => notifyEnabled(), attention = defaultAttention, archived = () => readState().archived } = {}) {
+export function createTick({ notifier, list = listAgents, isViewing = (id, account) => viewing.isViewing(id, account), accounts = () => listAccounts(), check = validateAccount, enabled = () => notifyEnabled(), attention = defaultAttention, archived = () => readState().archived, keepAwake = null } = {}) {
   const trackers = new Map(); // account id -> { prev }
   let busy = false;
   const tick = async () => {
@@ -178,16 +179,18 @@ export function createTick({ notifier, list = listAgents, isViewing = (id, accou
     try {
       const all = accounts();
       const multi = all.length > 1;
-      for (const id of trackers.keys()) if (!all.some((a) => a.id === id)) { trackers.delete(id); attention.drop(id); }
+      for (const id of trackers.keys()) if (!all.some((a) => a.id === id)) { trackers.delete(id); attention.drop(id); keepAwake?.drop(id); }
       await Promise.all(all.map(async (account) => {
-        if (check(account)) { trackers.delete(account.id); attention.drop(account.id); return; } // config dir missing: skip, re-baseline later
+        if (check(account)) { trackers.delete(account.id); attention.drop(account.id); keepAwake?.drop(account.id); return; } // config dir missing: skip, re-baseline later
         try {
           const agents = await list(account);
           if (!trackers.has(account.id)) trackers.set(account.id, { prev: null });
           step(trackers.get(account.id), agents, { notifier, enabled: enabled(), isViewing, account, multi });
+          keepAwake?.set(account.id, agents);
           attention.set(account.id, agents.filter((a) => countsForBadge(a, archived()))) /* archived: shared state, as the web list */; // list's Needs input minus drafts; banners keep isManager
-        } catch { /* claude hiccup for this account: try next tick */ }
+        } catch { keepAwake?.fail(account.id); /* claude hiccup for this account: try next tick */ }
       }));
+      keepAwake?.sync();
     } finally { busy = false; }
   };
   return tick;
@@ -203,11 +206,11 @@ export const testAgentList = (file) => async () => {
 /** The poller runs everywhere except under `node --test`, because it also feeds the attention count that the Mac app
  *  shows. Banners go out only when notifyAllowed (DEKKI_NOTIFY is not 0): to a subscribed Mac app, else the OS
  *  notifier. Test-agents mode never uses the OS notifier. */
-export function startNotifyPoller({ port, notifier, intervalMs = POLL_MS, env = process.env, subscribers = defaultSubscribers, ...rest } = {}) {
+export function startNotifyPoller({ port, notifier, intervalMs = POLL_MS, env = process.env, subscribers = defaultSubscribers, keepAwake = defaultKeepAwake, ...rest } = {}) {
   if (env.NODE_TEST_CONTEXT) return null;
   const testFile = env.DEKKI_TEST_AGENTS;
   const base = notifier ?? appAwareNotifier({ subscribers, fallback: testFile ? () => {} : clickNotifier({ port }) });
-  const tick = createTick({ notifier: notifyAllowed(env) ? base : () => {}, ...(testFile ? { list: testAgentList(testFile) } : {}), ...rest });
+  const tick = createTick({ notifier: notifyAllowed(env) ? base : () => {}, ...(testFile ? { list: testAgentList(testFile) } : {}), keepAwake, ...rest });
   tick();
   const t = setInterval(tick, intervalMs);
   t.unref();
