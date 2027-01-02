@@ -11,7 +11,7 @@ const progressLabel = (r) => (r.total > 1 ? `Deleting ${r.n} of ${r.total}…` :
 // A manager can take its workers along ("Also delete its workers", on by default): only finished, clean
 // workers are ticked (see cascade.js), they get the plain delete (never discard), and the manager goes last,
 // and only if no worker call failed, so the remaining workers stay nested under it.
-export default function DeleteDialog({ agent, workers = [], onClose, onDeleted, onSettled, onReopen }) {
+export default function DeleteDialog({ agent, workers = [], onClose, onReopen }) {
   const [check, setCheck] = useState(null);
   const [checkError, setCheckError] = useState(null);
   const [understood, setUnderstood] = useState(false);
@@ -50,7 +50,7 @@ export default function DeleteDialog({ agent, workers = [], onClose, onDeleted, 
 
   function remove(discard) {
     const steps = hasWorkers && alsoWorkers && plan ? plan.filter((x) => picked.has(x.id) && !x.disabled).map((x) => ({ id: x.id, name: x.name })) : [];
-    startDelete({ agent, steps, discard, onDeleted, onSettled, reopen: onReopen });
+    startDelete({ agent, steps, discard, reopen: onReopen });
   }
 
   const deleted = result?.ok && !result.kept;

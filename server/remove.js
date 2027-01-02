@@ -11,7 +11,7 @@ import { run, isAgentId } from './claude.js';
 import { setMember } from './state.js';
 import { findTranscript, conversationState } from './transcript.js';
 
-const find = async (id) => (await listAgents()).find((a) => a.id === id);
+const find = async (id, account) => (await listAgents(account)).find((a) => a.id === id);
 
 const git = (cwd, args) => new Promise((resolve) => {
   execFile('git', ['-C', cwd, ...args], { timeout: 30000 }, (err, stdout, stderr) => resolve({ ok: !err, stdout: String(stdout), stderr: String(stderr) }));
@@ -82,8 +82,8 @@ export async function removeCheck(id) {
   };
 }
 
-export async function removeAgent(id, { discard = false } = {}) {
-  const a = isAgentId(id) && (await find(id));
+export async function removeAgent(id, { discard = false, account } = {}) { // account: default = the active one (delete jobs always pass theirs)
+  const a = isAgentId(id) && (await find(id, account));
   if (!a) return { ok: false, status: 404, error: 'Agent not found.' };
   if (a.state === 'working') return { ok: false, status: 409, error: 'Agent is running. Stop it first (in its Session tab or `claude stop`).' };
 
@@ -98,13 +98,13 @@ export async function removeAgent(id, { discard = false } = {}) {
     log.push('Discarded uncommitted changes.');
   }
 
-  let r = await run(['rm', id], { timeout: 60000 });
+  let r = await run(['rm', id], { timeout: 60000, account });
   let output = `${r.stdout}${r.stderr}`.trim();
   if (discard) {
     const m = /--discard-unpushed\s+(\S+)/.exec(output);
     if (m && /^kept\b/m.test(output)) {
       log.push('Discarded unpushed commits.');
-      r = await run(['rm', id, '--discard-unpushed', m[1]], { timeout: 60000 });
+      r = await run(['rm', id, '--discard-unpushed', m[1]], { timeout: 60000, account });
       output = `${r.stdout}${r.stderr}`.trim();
     }
   }
