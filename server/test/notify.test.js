@@ -285,6 +285,36 @@ test('poller: one account failing does not stop the other', async () => {
   assert.deepEqual(r.sent.map((e) => e.accountId), ['second']);
 });
 
+test('poller: an account whose listing has not answered yet does not hold up the other, and is not listed twice', async () => {
+  const sent = [];
+  let state = 'working';
+  let answer;
+  let secondCalls = 0;
+  const tick = createTick({
+    notifier: (e) => sent.push(`${e.accountId}:${e.kind}`),
+    list: (a) => {
+      if (a.id === 'default') return Promise.resolve([mk('aaaaaaa1', { state })]);
+      if (++secondCalls === 2) return new Promise((r) => { answer = r; }); // the second poll of this account is stuck
+      return Promise.resolve([mk('bbbbbbb2', { state })]);
+    },
+    accounts: () => ACCTS,
+    check: () => null,
+    isViewing: () => false,
+    enabled: () => true,
+  });
+  await tick();
+  const stuck = tick();
+  await new Promise((r) => setImmediate(r));
+  state = 'done';
+  await tick();
+  assert.deepEqual(sent, ['default:finished']);
+  assert.equal(secondCalls, 2);
+  answer([mk('bbbbbbb2')]);
+  await stuck;
+  await tick(); // the stuck account is polled again, nothing was lost
+  assert.deepEqual(sent, ['default:finished', 'second:finished']);
+});
+
 test('poller: removed account drops its tracker (re-adding baselines again)', async () => {
   const r = rig();
   await r.tick();
