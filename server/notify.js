@@ -169,29 +169,28 @@ export function step(tracker, agents, { notifier, enabled, isViewing = () => fal
 
 /** One poll over EVERY account (each with its own env, jobs/ and transcripts via list(account)), one tracker per account:
  *  its own first-poll baseline, so a new account or a switch of the deck's active account never floods. An account whose
- *  config dir is missing is skipped (and re-baselined when it returns); one failing account never blocks the others. */
+ *  config dir is missing is skipped (and re-baselined when it returns); one failing or slow account
+ *  never blocks the others (an account whose last listing has not answered yet sits this poll out). */
 export function createTick({ notifier, list = listAgents, isViewing = (id, account) => viewing.isViewing(id, account), accounts = () => listAccounts(), check = validateAccount, enabled = () => notifyEnabled(), attention = defaultAttention, archived = () => readState().archived, keepAwake = null } = {}) {
   const trackers = new Map(); // account id -> { prev }
-  let busy = false;
+  const busy = new Set(); // account ids whose listing is running
   const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      const all = accounts();
-      const multi = all.length > 1;
-      for (const id of trackers.keys()) if (!all.some((a) => a.id === id)) { trackers.delete(id); attention.drop(id); keepAwake?.drop(id); }
-      await Promise.all(all.map(async (account) => {
-        if (check(account)) { trackers.delete(account.id); attention.drop(account.id); keepAwake?.drop(account.id); return; } // config dir missing: skip, re-baseline later
-        try {
-          const agents = await list(account);
-          if (!trackers.has(account.id)) trackers.set(account.id, { prev: null });
-          step(trackers.get(account.id), agents, { notifier, enabled: enabled(), isViewing, account, multi });
-          keepAwake?.set(account.id, agents);
-          attention.set(account.id, agents.filter((a) => countsForBadge(a, archived()))) /* archived: shared state, as the web list */; // list's Needs input minus drafts; banners keep isManager
-        } catch { keepAwake?.fail(account.id); /* claude hiccup for this account: try next tick */ }
-      }));
-      keepAwake?.sync();
-    } finally { busy = false; }
+    const all = accounts();
+    const multi = all.length > 1;
+    for (const id of trackers.keys()) if (!all.some((a) => a.id === id)) { trackers.delete(id); attention.drop(id); keepAwake?.drop(id); }
+    await Promise.all(all.map(async (account) => {
+      if (check(account)) { trackers.delete(account.id); attention.drop(account.id); keepAwake?.drop(account.id); return; } // config dir missing: skip, re-baseline later
+      if (busy.has(account.id)) return;
+      busy.add(account.id);
+      try {
+        const agents = await list(account);
+        if (!trackers.has(account.id)) trackers.set(account.id, { prev: null });
+        step(trackers.get(account.id), agents, { notifier, enabled: enabled(), isViewing, account, multi });
+        keepAwake?.set(account.id, agents);
+        attention.set(account.id, agents.filter((a) => countsForBadge(a, archived()))) /* archived: shared state, as the web list */; // list's Needs input minus drafts; banners keep isManager
+      } catch { keepAwake?.fail(account.id); /* claude hiccup for this account: try next tick */ } finally { busy.delete(account.id); }
+    }));
+    keepAwake?.sync();
   };
   return tick;
 }
